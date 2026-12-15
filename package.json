@@ -1,0 +1,25 @@
+{
+  "name": "ruang-kelak",
+  "private": true,
+  "packageManager": "pnpm@12.14.0",
+  "engines": {
+    "node": ">=24.15.0 <25"
+  },
+  "scripts": {
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter backend prisma:migrate:deploy",
+    "dev:backend": "pnpm --filter backend dev",
+    "dev:frontend": "pnpm --filter frontend dev",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "test:backend": "pnpm --filter backend test",
+    "test:backend:e2e": "pnpm --filter backend test:e2e",
+    "test:backend:cov": "pnpm --filter backend test:cov"
+  },
+  "devDependencies": {
+    "eslint": "^9.39.0",
+    "typescript-eslint": "^8.48.0",
+    "typescript": "~5.9.3"
+  }
+}

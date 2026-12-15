@@ -1,0 +1,13 @@
+{
+  "displayName": "e2e",
+  "rootDir": "..",
+  "testEnvironment": "node",
+  "preset": "ts-jest",
+  "testMatch": [
+    "<rootDir>/test/**/*.e2e-spec.ts"
+  ],
+  "globalSetup": "<rootDir>/test/global-setup.ts",
+  "setupFiles": [
+    "<rootDir>/test/setup-env.ts"
+  ]
+}

@@ -1,0 +1,42 @@
+import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { JwtModule } from '@nestjs/jwt';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { LoggerModule } from 'nestjs-pino';
+import { randomUUID } from 'node:crypto';
+import { CONFIG, readConfig } from './common/config/env';
+import { throttle } from './common/config/throttle.constants';
+import { PrismaService } from './common/prisma.service';
+import { AuthController } from './modules/auth/auth.controller';
+import { AuthService } from './modules/auth/auth.service';
+import { CsrfGuard, JwtAuthGuard } from './modules/auth/guards';
+import { LoginFailures } from './modules/auth/login-failures';
+import { createPasswordHasher, PasswordHasher } from './modules/auth/password-hasher';
+import { HealthController } from './modules/health/health.controller';
+import { HealthService } from './modules/health/health.service';
+import { UsersController } from './modules/users/users.controller';
+import { UsersService } from './modules/users/users.service';
+
+@Module({
+  imports: [
+    JwtModule.register({}), ThrottlerModule.forRoot([throttle.global]),
+    LoggerModule.forRoot({ pinoHttp: {
+      level: process.env.NODE_ENV === 'test' ? 'silent' : 'info',
+      genReqId(req, res) {
+        const input = req.headers['x-request-id'];
+        const id = typeof input === 'string' && /^[a-zA-Z0-9._-]{1,80}$/.test(input) ? input : randomUUID();
+        res.setHeader('X-Request-Id', id);
+        return id;
+      },
+      serializers: { req: req => ({ id: req.id, method: req.method, path: req.url?.split('?')[0] }) },
+      redact: { paths: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]',
+        '*.password', '*.passwordHash', '*.confirmPassword', '*.accessToken', '*.refreshToken', '*.token', '*.tokenHash', '*.secret'], remove: true },
+    } }),
+  ],
+  controllers: [AuthController, HealthController, UsersController],
+  providers: [PrismaService, UsersService, HealthService, AuthService, LoginFailures, CsrfGuard, JwtAuthGuard,
+    { provide: CONFIG, useFactory: () => readConfig() },
+    { provide: PasswordHasher, useFactory: createPasswordHasher },
+    { provide: APP_GUARD, useClass: ThrottlerGuard }],
+})
+export class AppModule {}
