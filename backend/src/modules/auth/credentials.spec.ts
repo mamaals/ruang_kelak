@@ -10,6 +10,7 @@ describe('credential policies', () => {
     const clear = '   cerita penting';
     const hash = await hasher.hash(clear);
     expect(hash).toMatch(/^\$(argon2id|scrypt)\$/);
+    if (hash.startsWith('$argon2id$')) expect(hash.split('$')[3]).toBe('m=19456,t=2,p=1');
     expect(await hasher.hash(clear)).not.toBe(hash);
     expect(await hasher.verify(hash, clear)).toBe(true);
     expect(await hasher.verify(hash, clear.trim())).toBe(false);

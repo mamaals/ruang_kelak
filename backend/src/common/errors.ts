@@ -1,4 +1,4 @@
-import { ArgumentsHost, Catch, ExceptionFilter, HttpException } from '@nestjs/common';
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger } from '@nestjs/common';
 import { Request, Response } from 'express';
 
 export class ApiError extends HttpException {
@@ -18,14 +18,27 @@ const defaults: Record<number, [string, string]> = {
   503: ['SERVICE_UNAVAILABLE', 'Service unavailable'],
 };
 
+// Errors raised by Express middleware (body-parser and other http-errors) are not HttpExceptions.
+function externalStatus(exception: unknown) {
+  if (typeof exception !== 'object' || exception === null) return undefined;
+  const { status, statusCode } = exception as { status?: unknown; statusCode?: unknown };
+  const value = typeof status === 'number' ? status : statusCode;
+  return typeof value === 'number' && Number.isInteger(value) && value >= 400 && value < 500 ? value : undefined;
+}
+
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
+  private readonly logger = new Logger(HttpExceptionFilter.name);
+
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
     const req = ctx.getRequest<Request>();
     const res = ctx.getResponse<Response>();
-    const statusCode = exception instanceof HttpException ? exception.getStatus() : 500;
-    const [code, message] = defaults[statusCode] ?? ['INTERNAL_SERVER_ERROR', 'Internal server error'];
+    const statusCode = exception instanceof HttpException ? exception.getStatus() : externalStatus(exception) ?? 500;
+    const [code, message] = defaults[statusCode] ??
+      (statusCode < 500 ? ['BAD_REQUEST', 'Request rejected'] : ['INTERNAL_SERVER_ERROR', 'Internal server error']);
+    if (statusCode >= 500) this.logger.error({ path: req.path, method: req.method,
+      errorName: exception instanceof Error ? exception.name : typeof exception }, 'Unhandled request error');
     const known = exception instanceof ApiError ? exception : undefined;
     if (known?.retryAfter) res.setHeader('Retry-After', known.retryAfter);
     res.status(statusCode).json({ error: {

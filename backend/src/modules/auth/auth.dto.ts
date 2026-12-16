@@ -1,4 +1,5 @@
 import { Transform } from 'class-transformer';
+import { CodePointLength } from '../../common/code-point-length';
 import { IsAscii, IsEmail, IsString, Length, Matches, MaxLength } from 'class-validator';
 
 export function normalizeEmail(raw: string) { return raw.trim().toLowerCase(); }
@@ -8,7 +9,7 @@ export class LoginDto {
   @IsAscii() @IsEmail() @MaxLength(254)
   email!: string;
 
-  @IsString() @Length(8, 128) @Matches(/\S/)
+  @IsString() @CodePointLength(8, 128) @Matches(/\S/)
   password!: string;
 }
 

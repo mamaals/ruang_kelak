@@ -86,11 +86,12 @@ export class AuthService implements OnModuleInit {
     const result = await this.db.$transaction(async tx => {
       const row = await this.lockToken(tx, digest);
       const now = new Date();
-      if (!row || row.expires_at <= now || row.absolute_expires_at <= now) return { outcome: 'INVALID' } as const;
+      if (!row || row.absolute_expires_at <= now) return { outcome: 'INVALID' } as const;
       if (row.revoked_at || row.replaced_by_token_id) {
         await this.revokeFamily(tx, row.family_id);
         return { outcome: 'REUSED', familyId: row.family_id } as const;
       }
+      if (row.expires_at <= now) return { outcome: 'INVALID' } as const;
       const refresh = await this.issue(tx, row.user_id, row.family_id, row.absolute_expires_at);
       await tx.refreshToken.update({ where: { id: row.id }, data: { revokedAt: now, replacedByTokenId: refresh.id } });
       return { outcome: 'ROTATED', userId: row.user_id, refresh } as const;

@@ -8,6 +8,7 @@ const csp = [
   "object-src 'none'", "base-uri 'self'", "frame-ancestors 'none'",
 ].join('; ');
 const config: NextConfig = {
+  poweredByHeader: false,
   devIndicators: false,
   async headers() { return [{ source: '/:path*', headers: [
     { key: 'Content-Security-Policy', value: csp }, { key: 'X-Frame-Options', value: 'DENY' },

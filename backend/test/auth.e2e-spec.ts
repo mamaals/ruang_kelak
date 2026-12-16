@@ -24,6 +24,7 @@ it('QA-101/102 T-SEC-12/14 checks migrated DB, CORS, request ID and headers', as
   expect(health.headers).toMatchObject({ 'x-request-id': 'qa-health', 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff',
     'access-control-allow-origin': csrf.Origin, 'access-control-allow-credentials': 'true' });
   expect(health.get('Content-Security-Policy')).toContain("frame-ancestors 'none'");
+  expect(health.get('Referrer-Policy')).toBe('strict-origin-when-cross-origin');
   const forbidden = await api(app).options(endpoint('login')).set({ Origin: 'https://other.test', 'Access-Control-Request-Method': 'POST' });
   expect(forbidden.headers['access-control-allow-origin']).toBeUndefined();
 });
@@ -46,6 +47,7 @@ it('QA-201/203/204 T-SEC-05/06 persists one normalized user on racing registrati
   expect(results.map(r => r.status).sort()).toEqual([201, 409]);
   const user = await db.user.findUniqueOrThrow({ where: { email: fixture.email } });
   expect(user.passwordHash).toMatch(/^\$(argon2id|scrypt)\$/);
+  if (user.passwordHash.startsWith('$argon2id$')) expect(user.passwordHash.split('$')[3]).toBe('m=19456,t=2,p=1');
   expect(results.find(r => r.status === 201)?.body.user).toEqual({ id: user.id, name: fixture.name, email: fixture.email, createdAt: user.createdAt.toISOString() });
   expect(results.find(r => r.status === 409)?.body.error.code).toBe('EMAIL_ALREADY_EXISTS');
   await loginAndGetTokens(app, ' READER@EXAMPLE.TEST ');

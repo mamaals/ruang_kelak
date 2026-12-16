@@ -51,7 +51,9 @@ it('issues a public profile and stores only a digest', async () => {
 });
 it('commits family revocation before returning the reuse error', async () => {
   const { auth, tx, commit } = fixture();
-  tx.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ ...row, revoked_at: new Date() }]);
+  tx.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{
+    ...row, expires_at: new Date(Date.now() - 86400000), revoked_at: new Date(Date.now() - 8 * 86400000),
+  }]);
   await expect(auth.refresh(raw)).rejects.toMatchObject({ code: 'REFRESH_TOKEN_INVALID' });
   expect(tx.refreshToken.updateMany).toHaveBeenCalledWith({ where: { familyId: row.family_id, revokedAt: null }, data: { revokedAt: expect.any(Date) } });
   expect(commit).toHaveBeenCalledWith({ outcome: 'REUSED', familyId: row.family_id });
