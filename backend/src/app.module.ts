@@ -6,12 +6,16 @@ import { LoggerModule } from 'nestjs-pino';
 import { randomUUID } from 'node:crypto';
 import { CONFIG, readConfig } from './common/config/env';
 import { throttle } from './common/config/throttle.constants';
+import { CapsuleLockService } from './common/capsule-lock.service';
 import { PrismaService } from './common/prisma.service';
 import { AuthController } from './modules/auth/auth.controller';
 import { AuthService } from './modules/auth/auth.service';
 import { CsrfGuard, JwtAuthGuard } from './modules/auth/guards';
 import { LoginFailures } from './modules/auth/login-failures';
 import { createPasswordHasher, PasswordHasher } from './modules/auth/password-hasher';
+import { CapsuleAuthzService } from './modules/capsules/capsule-authz.service';
+import { CapsulesController } from './modules/capsules/capsules.controller';
+import { CapsulesService } from './modules/capsules/capsules.service';
 import { HealthController } from './modules/health/health.controller';
 import { HealthService } from './modules/health/health.service';
 import { UsersController } from './modules/users/users.controller';
@@ -33,8 +37,9 @@ import { UsersService } from './modules/users/users.service';
         '*.password', '*.passwordHash', '*.confirmPassword', '*.accessToken', '*.refreshToken', '*.token', '*.tokenHash', '*.secret'], remove: true },
     } }),
   ],
-  controllers: [AuthController, HealthController, UsersController],
+  controllers: [AuthController, CapsulesController, HealthController, UsersController],
   providers: [PrismaService, UsersService, HealthService, AuthService, LoginFailures, CsrfGuard, JwtAuthGuard,
+    CapsuleLockService, CapsuleAuthzService, CapsulesService,
     { provide: CONFIG, useFactory: () => readConfig() },
     { provide: PasswordHasher, useFactory: createPasswordHasher },
     { provide: APP_GUARD, useClass: ThrottlerGuard }],

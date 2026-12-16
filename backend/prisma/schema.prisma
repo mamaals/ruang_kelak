@@ -16,6 +16,7 @@ model User {
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   refreshTokens RefreshToken[]
+  ownedCapsules Capsule[]
 
   @@map("users")
 }
@@ -39,4 +40,27 @@ model RefreshToken {
   @@index([familyId])
   @@index([expiresAt])
   @@map("refresh_tokens")
+}
+
+enum CapsuleStatus {
+  DRAFT
+  SEALED
+  UNLOCKED
+}
+
+model Capsule {
+  id              String        @id @default(uuid()) @db.Uuid
+  ownerId         String        @map("owner_id") @db.Uuid
+  title           String        @db.VarChar(120)
+  status          CapsuleStatus @default(DRAFT)
+  scheduledSealAt DateTime?     @map("scheduled_seal_at") @db.Timestamptz(3)
+  sealedAt        DateTime?     @map("sealed_at") @db.Timestamptz(3)
+  unlockedAt      DateTime?     @map("unlocked_at") @db.Timestamptz(3)
+  lastSealError   String?       @map("last_seal_error") @db.Text
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  owner           User          @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+
+  @@index([ownerId, status, updatedAt(sort: Desc)])
+  @@map("capsules")
 }

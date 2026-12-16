@@ -46,7 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await request<void>('/auth/logout', { method: 'POST' });
     save(null);
   }
-  async function apiFetch<T>(path: string, options?: RequestInit) {
+  const apiFetch = useCallback(async function apiFetch<T>(path: string, options?: RequestInit) {
     const token = current.current?.accessToken;
     try { return await request<T>(path, options, token); }
     catch (err) {
@@ -54,7 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const next = current.current.accessToken !== token ? current.current : await refreshSession();
       return request<T>(path, options, next.accessToken);
     }
-  }
+  }, [refreshSession]);
   return <Context.Provider value={{ session, status: !ready ? 'loading' : session ? 'authenticated' : 'unauthenticated',
     login, logout, apiFetch }}>{children}</Context.Provider>;
 }
