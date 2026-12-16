@@ -29,6 +29,7 @@ export type CapsuleSummary = {
 };
 export type CapsuleDetail = CapsuleSummary & {
   scheduledSealAt: string | null;
+  lastSealError: string | null;
   sealedAt: string | null;
   unlockedAt: string | null;
   capabilities: {
@@ -75,6 +76,7 @@ export function monogram(value: string, fallback = 'C') {
 
 export function capsuleErrorMessage(error: unknown) {
   if (error instanceof ApiError) {
+    if (error.code === 'CAPSULE_REFERENCED_AS_DEPENDENCY') return 'Remove the dependencies that reference this capsule before deleting it.';
     if (error.code === 'CAPSULE_NOT_DRAFT') return 'Only draft capsules can be changed.';
     if (error.status === 403) return 'You do not have permission to change this capsule.';
     if (error.status === 404) return 'Capsule not found or you do not have access.';

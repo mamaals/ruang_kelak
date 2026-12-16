@@ -72,6 +72,10 @@ export class BlocksService {
         },
         include: blockDetails,
       });
+      if (ctx.capsule?.lastSealError) {
+        await tx.capsule.update({ where: { id: capsuleId }, data: { lastSealError: null } });
+        ctx.afterCommit(() => this.events.emit('capsule:settingsUpdated', { capsuleId: block.capsuleId, actorId: userId }));
+      }
       const result = { block: present(block) };
       ctx.afterCommit(() => this.events.emit('block:created', { capsuleId: block.capsuleId, ...result, actorId: userId }));
       return result;

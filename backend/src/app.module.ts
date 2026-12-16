@@ -26,6 +26,10 @@ import { RealtimeEventsService } from './modules/collaboration/realtime-events.s
 import { YjsDocumentService } from './modules/collaboration/yjs-document.service';
 import { CapsulesController } from './modules/capsules/capsules.controller';
 import { CapsulesService } from './modules/capsules/capsules.service';
+import { LifecycleController } from './modules/lifecycle/lifecycle.controller';
+import { CapsuleLifecycleService } from './modules/lifecycle/lifecycle.service';
+import { LifecycleSchedulerService } from './modules/lifecycle/lifecycle-scheduler.service';
+import { LifecycleEventsSeam } from './modules/lifecycle/lifecycle-events.seam';
 import { HealthController } from './modules/health/health.controller';
 import { HealthService } from './modules/health/health.service';
 import { InvitationNotificationSeam } from './modules/sharing/invitation-notification.seam';
@@ -52,10 +56,11 @@ import { UsersService } from './modules/users/users.service';
         '*.password', '*.passwordHash', '*.confirmPassword', '*.accessToken', '*.refreshToken', '*.token', '*.tokenHash', '*.secret'], remove: true },
     } }),
   ],
-  controllers: [AuthController, CapsulesController, HealthController, UsersController, BlocksController, MediaController,
+  controllers: [AuthController, CapsulesController, LifecycleController, HealthController, UsersController, BlocksController, MediaController,
     SharingController, InvitationsController],
   providers: [PrismaService, UsersService, HealthService, AuthService, LoginFailures, CsrfGuard, JwtAuthGuard,
     CapsuleLockService, CapsuleAuthzService, CapsulesService, BlocksService, SharingService,
+    CapsuleLifecycleService, LifecycleSchedulerService, LifecycleEventsSeam,
     InvitationNotificationSeam, MembershipEventsService, SharingThrottleGuard,
     RealtimeEventsService, YjsDocumentService, CollaborationGateway,
     MediaStorageService, MediaService, MediaCleanupService, DraftEditorUploadGuard, StagedUploadCleanup,

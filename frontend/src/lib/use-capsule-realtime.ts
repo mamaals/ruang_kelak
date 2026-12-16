@@ -16,6 +16,7 @@ type BlockChange = (blocks: StoryBlock[]) => StoryBlock[];
 
 type Handlers = {
   onBlocks: (change: BlockChange) => void;
+  onLifecycle: (status?: 'SEALED' | 'UNLOCKED') => void;
   onRename: (title: string, updatedAt: string) => void;
   onAccessLost: (message: string) => void;
   onPresenceChange: () => void;
@@ -173,6 +174,16 @@ export function useCapsuleRealtime(capsuleId: string | null, handlers: Handlers)
       listeners.current.get(event.blockId)?.(new Uint8Array(event.update));
       applyText(event);
     }));
+    client.on('capsule:sealed', (event: Scoped) => receive(event, () => {
+      documents.current.clear();
+      revisions.current.clear();
+      callbacks.current.onLifecycle('SEALED');
+    }));
+    client.on('capsule:unlocked', (event: Scoped) =>
+      receive(event, () => callbacks.current.onLifecycle('UNLOCKED')));
+    for (const name of ['capsule:settingsUpdated', 'approval:recorded']) {
+      client.on(name, (event: Scoped) => receive(event, () => callbacks.current.onLifecycle()));
+    }
     client.on('capsule:renamed', (event: Scoped & { title: string; updatedAt: string }) =>
       receive(event, () => callbacks.current.onRename(event.title, event.updatedAt)));
     client.on('membership:revoked', (event: Scoped) => {

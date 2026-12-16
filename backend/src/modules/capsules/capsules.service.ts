@@ -5,9 +5,10 @@ import { isCheckViolation, prismaErrorCode } from '../../common/db-errors';
 import { ApiError } from '../../common/errors';
 import { PrismaService, transactionOptions } from '../../common/prisma.service';
 import { RealtimeEventsService } from '../collaboration/realtime-events.service';
+import { lockPolicyGraph } from '../lifecycle/policy-store';
 import { orphanCapsuleAssets } from '../media/media.service';
 import { actionableInvitations } from '../sharing/sharing.queries';
-import { CapsuleAuthzService, CapsuleRole, recipientAccess } from './capsule-authz.service';
+import { CapsuleAuthzService, CapsuleRole, recipientAccess, sharedCapsuleAccess } from './capsule-authz.service';
 import { ListCapsulesQuery } from './capsules.dto';
 
 export type CapsuleSummary = {
@@ -17,6 +18,23 @@ export type CapsuleSummary = {
 };
 
 const activeMemberCount = { select: { members: { where: { status: 'ACTIVE' } } } } satisfies Prisma.CapsuleCountOutputTypeDefaultArgs;
+const openingPolicy = {
+  select: { conditions: {
+    where: { OR: [{ parentId: null }, { nodeType: 'TIME' }] },
+    select: { parentId: true, nodeType: true, unlockAt: true },
+  } },
+} satisfies Prisma.UnlockPolicyDefaultArgs;
+type CapsuleWithOpening = Capsule & Prisma.CapsuleGetPayload<{ include: { unlockPolicy: typeof openingPolicy } }>;
+
+function openingSummary(policy: CapsuleWithOpening['unlockPolicy'] | undefined): CapsuleSummary['openingSummary'] {
+  const root = policy?.conditions.find(node => node.parentId === null);
+  if (!policy || !root) return { kind: 'UNSET', unlockAt: null };
+  if (root.nodeType === 'TIME') return { kind: 'TIME', unlockAt: root.unlockAt?.toISOString() ?? null };
+  const firstTime = policy.conditions.reduce<Date | null>((first, node) =>
+    node.nodeType === 'TIME' && node.unlockAt && (!first || node.unlockAt < first) ? node.unlockAt : first, null);
+  return { kind: 'CONDITIONAL', unlockAt: firstTime?.toISOString() ?? null };
+}
+
 const repeatableRead = { ...transactionOptions, isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead };
 
 const invalidTitle = () => new ApiError('VALIDATION_ERROR', 'Request validation failed', 400,
@@ -46,11 +64,7 @@ export class CapsulesService {
       const membership = { userId, status: 'ACTIVE' } as const;
       const recipient = recipientAccess(userId, user?.email);
       const ownedWhere = { ownerId: userId };
-      const sharedWhere: Prisma.CapsuleWhereInput = {
-        ownerId: { not: userId },
-        OR: [{ members: { some: membership } },
-          { status: { in: ['SEALED', 'UNLOCKED'] }, recipients: { some: recipient } }],
-      };
+      const sharedWhere = sharedCapsuleAccess(userId, user?.email);
       const scopeWhere = scope === 'owned' ? ownedWhere : scope === 'shared' ? sharedWhere : { OR: [ownedWhere, sharedWhere] };
       const where: Prisma.CapsuleWhereInput = { AND: [scopeWhere, {
         status,
@@ -67,7 +81,7 @@ export class CapsulesService {
       const rows = skip >= total ? [] : await tx.capsule.findMany({
         where, orderBy: [{ [field]: direction }, { id: 'asc' }], skip, take: limit,
         include: {
-          _count: activeMemberCount,
+          _count: activeMemberCount, unlockPolicy: openingPolicy,
           members: { where: membership, select: { id: true }, take: 1 },
           recipients: { where: recipient, select: { id: true }, take: 1 },
         },
@@ -86,7 +100,7 @@ export class CapsulesService {
 
   async get(userId: string, capsuleId: string) {
     return this.db.$transaction(async tx => {
-      const capsule = await tx.capsule.findUnique({ where: { id: capsuleId }, include: { _count: activeMemberCount } });
+      const capsule = await tx.capsule.findUnique({ where: { id: capsuleId }, include: { _count: activeMemberCount, unlockPolicy: openingPolicy } });
       const role = await this.authz.authorizeForUser(tx, capsule, userId, 'view');
       return this.detail(capsule!, role, 1 + capsule!._count.members);
     }, repeatableRead);
@@ -95,7 +109,7 @@ export class CapsulesService {
   async rename(userId: string, capsuleId: string, title: string) {
     const capsule = await this.guarded(() => this.locks.withCapsule(capsuleId, async (tx, ctx) => {
       await this.authz.authorizeForUser(tx, ctx.capsule, userId, 'rename');
-      const renamed = await tx.capsule.update({ where: { id: capsuleId }, data: { title }, include: { _count: activeMemberCount } });
+      const renamed = await tx.capsule.update({ where: { id: capsuleId }, data: { title }, include: { _count: activeMemberCount, unlockPolicy: openingPolicy } });
       ctx.afterCommit(() => this.events.emit('capsule:renamed', {
         capsuleId: renamed.id, title: renamed.title, updatedAt: renamed.updatedAt, actorId: userId,
       }));
@@ -107,8 +121,13 @@ export class CapsulesService {
   async deleteDraft(userId: string, capsuleId: string) {
     await this.locks.withCapsule(capsuleId, async (tx, ctx) => {
       await this.authz.authorizeForUser(tx, ctx.capsule, userId, 'delete');
+      await lockPolicyGraph(tx);
       await onDraftDeleted(tx, capsuleId);
-      const deleted = await tx.capsule.delete({ where: { id: capsuleId } });
+      const deleted = await tx.capsule.delete({ where: { id: capsuleId } }).catch((error: unknown) => {
+        if (prismaErrorCode(error) === 'P2003')
+          throw new ApiError('CAPSULE_REFERENCED_AS_DEPENDENCY', 'Remove dependencies referencing this capsule before deleting it', 409);
+        throw error;
+      });
       ctx.afterCommit(() => this.events.emit('capsule:deleted', { capsuleId: deleted.id, actorId: userId }));
     });
   }
@@ -121,14 +140,14 @@ export class CapsulesService {
     }
   }
 
-  private summary(row: Capsule, role: CapsuleRole, memberCount: number): CapsuleSummary {
-    return { id: row.id, title: row.title, role, status: row.status, openingSummary: { kind: 'UNSET', unlockAt: null },
+  private summary(row: Capsule & Partial<CapsuleWithOpening>, role: CapsuleRole, memberCount: number): CapsuleSummary {
+    return { id: row.id, title: row.title, role, status: row.status, openingSummary: openingSummary(row.unlockPolicy),
       updatedAt: row.updatedAt, createdAt: row.createdAt, memberCount };
   }
 
-  private detail(row: Capsule, role: CapsuleRole, memberCount = 1) {
+  private detail(row: Capsule & Partial<CapsuleWithOpening>, role: CapsuleRole, memberCount = 1) {
     const { updatedAt, createdAt, ...rest } = this.summary(row, role, memberCount);
-    return { ...rest, scheduledSealAt: row.scheduledSealAt, sealedAt: row.sealedAt, unlockedAt: row.unlockedAt,
+    return { ...rest, lastSealError: row.lastSealError, scheduledSealAt: row.scheduledSealAt, sealedAt: row.sealedAt, unlockedAt: row.unlockedAt,
       createdAt, updatedAt, capabilities: this.authz.capabilities(role, row.status) };
   }
 }

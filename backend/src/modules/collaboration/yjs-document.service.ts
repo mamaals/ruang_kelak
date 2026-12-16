@@ -8,6 +8,7 @@ import { CapsuleAuthzService } from '../capsules/capsule-authz.service';
 import { RealtimeEventsService } from './realtime-events.service';
 
 export const MAX_UPDATE_BYTES = 256 * 1024;
+export const MAX_YJS_STATE_BYTES = 2 * 1024 * 1024;
 type TextBlock = Pick<MemoryBlock, 'id' | 'textContent' | 'updatedAt'> & { documentState: DocumentState | null };
 const documentDetails = { documentState: true } as const;
 const missingBlock = () => new ApiError('BLOCK_NOT_FOUND', 'Block not found', 404);
@@ -18,7 +19,10 @@ function validateText(value: string) {
 }
 
 function snapshot(doc: Y.Doc) {
-  return { yjsState: Buffer.from(Y.encodeStateAsUpdate(doc)), stateVector: Buffer.from(Y.encodeStateVector(doc)) };
+  const yjsState = Buffer.from(Y.encodeStateAsUpdate(doc));
+  if (yjsState.byteLength > MAX_YJS_STATE_BYTES)
+    throw new ApiError('PAYLOAD_TOO_LARGE', 'Document history exceeds the maximum size', 413);
+  return { yjsState, stateVector: Buffer.from(Y.encodeStateVector(doc)) };
 }
 
 function hydrate(doc: Y.Doc, block: Pick<TextBlock, 'textContent'> & { documentState?: DocumentState | null }) {

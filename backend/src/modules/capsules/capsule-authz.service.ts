@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { ApiError } from '../../common/errors';
 
 export type CapsuleRole = 'OWNER' | 'COLLABORATOR' | 'RECIPIENT';
-export type CapsuleAction = 'view' | 'readStory' | 'editStory' | 'viewMembers' | 'viewSharing' | 'rename' | 'delete' | 'manageSharing';
+export type CapsuleAction = 'view' | 'readStory' | 'editStory' | 'viewMembers' | 'viewSharing' | 'rename' | 'delete' | 'manageSharing' | 'manageSettings';
 export type AuthzCapsule = { id: string; ownerId: string; status: 'DRAFT' | 'SEALED' | 'UNLOCKED' };
 export type CapsuleCapabilities = {
   canRename: boolean; canDelete: boolean; canManageSettings: boolean; canManageSharing: boolean;
@@ -14,6 +14,18 @@ type RoleRelations = { isActiveMember?: boolean; isActiveRecipient?: boolean };
 
 export function recipientAccess(userId: string, email?: string): Prisma.CapsuleRecipientWhereInput {
   return { status: 'ACTIVE', OR: [{ userId }, ...(email ? [{ recipientEmail: email }] : [])] };
+}
+
+export function sharedCapsuleAccess(userId: string, email?: string): Prisma.CapsuleWhereInput {
+  return {
+    ownerId: { not: userId },
+    OR: [{ members: { some: { userId, status: 'ACTIVE' } } },
+      { status: { in: ['SEALED', 'UNLOCKED'] }, recipients: { some: recipientAccess(userId, email) } }],
+  };
+}
+
+export function visibleCapsuleAccess(userId: string, email?: string): Prisma.CapsuleWhereInput {
+  return { OR: [{ ownerId: userId }, sharedCapsuleAccess(userId, email)] };
 }
 
 @Injectable()

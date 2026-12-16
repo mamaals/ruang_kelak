@@ -7,12 +7,7 @@ import { CapsuleStatusBadge } from './capsule-status-badge';
 import { StoryOutline } from './story-outline';
 import type { StoryBlock } from '@/lib/blocks';
 
-const upcomingViews = [
-  { label: 'Settings', phase: 6 },
-  { label: 'Activity history', phase: 7 },
-];
-
-export function CapsuleEditorShell({ capsule, editing, busy, children, details, blocks, sharingOpen, onSharing, onStory, onlineUsers, connected }: {
+export function CapsuleEditorShell({ capsule, editing, busy, children, details, blocks, sharingOpen, onSharing, onStory, onlineUsers, connected, settingsOpen, onSettings, onSeal }: {
   capsule: CapsuleDetail;
   onlineUsers: OnlineUser[];
   connected: boolean;
@@ -24,6 +19,9 @@ export function CapsuleEditorShell({ capsule, editing, busy, children, details, 
   sharingOpen: boolean;
   onSharing: () => void;
   onStory: () => void;
+  settingsOpen: boolean;
+  onSettings: () => void;
+  onSeal: () => void;
 }) {
   const canEdit = capsule.capabilities.canEditStory;
 
@@ -53,22 +51,23 @@ export function CapsuleEditorShell({ capsule, editing, busy, children, details, 
             <button className="outline" type="button" aria-controls="sharing-members" aria-expanded={sharingOpen}
               onClick={onSharing}>Invite people</button>}
           {capsule.capabilities.canManageSettings &&
-            <button className="button" disabled title="Sealing arrives in Phase 6">Seal capsule</button>}
+            <button className="button" type="button" disabled={busy} onClick={onSeal}>Seal capsule</button>}
         </div>
       </header>
       <div className="editor-grid">
         <aside className="editor-rail">
           <nav aria-label="In this capsule">
             <h2 className="eyebrow">In this capsule</h2>
-            <Link className="sidebar-view" href="#capsule-story" aria-current={sharingOpen ? undefined : 'location'} onClick={onStory}>Story</Link>
+            <Link className="sidebar-view" href="#capsule-story" aria-current={sharingOpen || settingsOpen ? undefined : 'location'} onClick={onStory}>Story</Link>
             {capsule.role !== 'RECIPIENT' && <button id="editor-members" type="button" className="sidebar-view"
               aria-current={sharingOpen ? 'location' : undefined} aria-controls="sharing-members" aria-expanded={sharingOpen}
               onClick={onSharing}>Members</button>}
-            {upcomingViews.map(({ label, phase }) => (
-              <button type="button" key={label} className="sidebar-view" disabled title={'Coming in Phase ' + phase}>
-                <span>{label}</span><small>Phase {phase}</small>
-              </button>
-            ))}
+            {capsule.capabilities.canManageSettings && <button id="editor-settings" type="button" className="sidebar-view"
+              aria-current={settingsOpen ? 'location' : undefined} aria-controls="schedule-settings" aria-expanded={settingsOpen}
+              onClick={onSettings}>Settings</button>}
+            <button type="button" className="sidebar-view" disabled title="Coming in Phase 7">
+              <span>Activity history</span><small>Phase 7</small>
+            </button>
           </nav>
           <StoryOutline blocks={blocks} sealed={capsule.status === 'SEALED'} />
           <section className="editor-note">

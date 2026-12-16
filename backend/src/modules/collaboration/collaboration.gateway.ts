@@ -107,7 +107,7 @@ export class CollaborationGateway implements OnGatewayInit, OnModuleInit, OnModu
       if (!error) { next(); return; }
       const ack: unknown = packet.at(-1);
       if (typeof ack === 'function') ack(reject(error));
-      if (error.code === 'TOKEN_EXPIRED') client.disconnect();
+      if (error.code === 'TOKEN_EXPIRED') client.disconnect(true);
     });
   }
 

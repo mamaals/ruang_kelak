@@ -6,7 +6,7 @@ export function AddBlockBar({ busy, onText, onMedia }: {
   onMedia: (type: MediaType) => void;
 }) {
   return (
-    <div className="add-blocks" aria-label="Add block">
+    <div id="capsule-add-block" className="add-blocks" aria-label="Add block">
       <span>Add block</span>
       <div className="block-buttons">
         <button className="outline" type="button" onClick={onText} disabled={busy}>+ Text</button>

@@ -42,7 +42,7 @@ it('creates a trimmed, owner-only draft with unset lifecycle and opening fields'
   expect(response.body.capsule).toEqual({
     id: expect.any(String), title, role: 'OWNER', status: 'DRAFT', memberCount: 1,
     openingSummary: { kind: 'UNSET', unlockAt: null },
-    scheduledSealAt: null, sealedAt: null, unlockedAt: null,
+    scheduledSealAt: null, sealedAt: null, unlockedAt: null, lastSealError: null,
     createdAt: expect.any(String), updatedAt: expect.any(String),
     capabilities: { canRename: true, canDelete: true, canManageSharing: true, canEditStory: true, canManageSettings: true, canLeave: false },
   });

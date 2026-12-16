@@ -2,7 +2,7 @@ import { formatCapsuleDate, openingLabel, type CapsuleDetail } from '@/lib/capsu
 import type { People, Recipient } from '@/lib/sharing';
 import { SharingPerson } from './sharing-members-drawer';
 
-export function CapsuleDetailsPanel({ capsule, userId, people, recipients, onSharing, onDelete, busy, onlineUserIds }: {
+export function CapsuleDetailsPanel({ capsule, userId, people, recipients, onSharing, onDelete, busy, onlineUserIds, onSettings }: {
   capsule: CapsuleDetail;
   userId: string;
   onlineUserIds: ReadonlySet<string>;
@@ -10,6 +10,7 @@ export function CapsuleDetailsPanel({ capsule, userId, people, recipients, onSha
   recipients?: Recipient[];
   onSharing: () => void;
   onDelete: () => void;
+  onSettings: () => void;
   busy: boolean;
 }) {
   return (
@@ -29,7 +30,7 @@ export function CapsuleDetailsPanel({ capsule, userId, people, recipients, onSha
           </div>
         </dl>
         {capsule.capabilities.canManageSettings &&
-          <button type="button" className="outline" disabled title="Coming in Phase 6">Configure schedule</button>}
+          <button type="button" className="outline" aria-controls="schedule-settings" onClick={onSettings}>Configure schedule</button>}
       </section>
       {capsule.role !== 'RECIPIENT' && <section>
         <h3 className="eyebrow">People · {capsule.memberCount}</h3>

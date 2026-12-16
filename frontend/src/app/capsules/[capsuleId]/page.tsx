@@ -2,18 +2,22 @@
 
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CapsuleDetailsPanel } from '@/components/capsule-details-panel';
 import { CapsuleEditorShell } from '@/components/capsule-editor-shell';
 import { CapsuleNameForm } from '@/components/capsule-name-form';
 import { DeleteDraftDialog } from '@/components/delete-draft-dialog';
 import { ProtectedPage } from '@/components/protected-page';
+import { ScheduleSettingsDrawer } from '@/components/schedule-settings-drawer';
+import { SealCapsuleDialog } from '@/components/seal-capsule-dialog';
+import { SealedStatusPanel } from '@/components/sealed-status-panel';
 import { SharingMembersDrawer } from '@/components/sharing-members-drawer';
 import { StoryEditor } from '@/components/story-editor';
 import { storyErrorMessage, type StoryBlock, type StoryResponse } from '@/lib/blocks';
 import { ApiError, type User } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { capsuleErrorMessage, capsuleHref, statusLabels, type CapsuleDetail, type CapsuleResponse } from '@/lib/capsules';
+import type { Settings } from '@/lib/lifecycle';
 import type { OutgoingInvitation, People, Recipient } from '@/lib/sharing';
 import { useCapsuleRequest } from '@/lib/use-capsule-request';
 import { useCapsuleRealtime } from '@/lib/use-capsule-realtime';
@@ -32,10 +36,15 @@ function Capsule({ user, id }: { user: User; id: string }) {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [sharingOpen, setSharingOpen] = useState(false);
+  const [panel, setPanel] = useState<'details' | 'sharing' | 'settings'>('details');
+  const [sealOpen, setSealOpen] = useState(false);
+  const lifecycleRequest = useRef<AbortController | null>(null);
+  const panelTrigger = useRef<HTMLElement | null>(null);
+  const sharingOpen = panel === 'sharing';
+  const settingsOpen = panel === 'settings';
+  useEffect(() => () => lifecycleRequest.current?.abort(), []);
   const [textSaving, setTextSaving] = useState(false);
   const [accessMessage, setAccessMessage] = useState('');
-  const sharingTrigger = useRef<HTMLElement | null>(null);
   const loadedCapsule = updated ?? result?.data?.capsule;
   const canSeeMembers = !accessMessage && !!loadedCapsule && loadedCapsule.role !== 'RECIPIENT';
   const owner = !accessMessage && loadedCapsule?.role === 'OWNER';
@@ -46,16 +55,17 @@ function Capsule({ user, id }: { user: User; id: string }) {
     ? { ...loadedCapsule, memberCount: 1 + people.result.data.members.length }
     : loadedCapsule;
 
-  function openSharing() {
-    if (!sharingOpen && document.activeElement instanceof HTMLElement) sharingTrigger.current = document.activeElement;
-    setSharingOpen(true);
+  function openPanel(next: 'sharing' | 'settings') {
+    if (panel !== next && document.activeElement instanceof HTMLElement) panelTrigger.current = document.activeElement;
+    setPanel(next);
   }
 
-  function closeSharing() {
-    setSharingOpen(false);
+  function closePanel() {
+    setPanel('details');
     requestAnimationFrame(() => {
-      const trigger = sharingTrigger.current;
-      (trigger?.isConnected ? trigger : document.getElementById('editor-members'))?.focus();
+      const trigger = panelTrigger.current;
+      const fallback = document.getElementById(panel === 'sharing' ? 'editor-members' : 'editor-settings');
+      (trigger?.isConnected ? trigger : fallback)?.focus();
     });
   }
 
@@ -67,10 +77,12 @@ function Capsule({ user, id }: { user: User; id: string }) {
   const canReadStory = !accessMessage && (capsule?.status === 'UNLOCKED' || (capsule?.status === 'DRAFT' && capsule.role !== 'RECIPIENT'));
   const { result: story, retry: retryStory } = useCapsuleRequest<StoryResponse>(canReadStory ? path + '/blocks' : null);
   const [storyChanges, setStoryChanges] = useState<StoryBlock[]>();
+  const progress = useCapsuleRequest<Settings>(capsule?.status === 'SEALED' && !accessMessage ? path + '/settings' : null);
   const blocks = canReadStory ? storyChanges ?? story?.data?.blocks ?? [] : [];
 
   function changeBlocks(change: (current: StoryBlock[]) => StoryBlock[]) {
     setStoryChanges(current => change(current ?? story?.data?.blocks ?? []));
+    if (capsule?.lastSealError) refreshLifecycle();
   }
 
   async function reconcile(signal: AbortSignal) {
@@ -79,12 +91,42 @@ function Capsule({ user, id }: { user: User; id: string }) {
     if (signal.aborted) return;
     setUpdated(next);
     setStoryChanges(nextStory?.blocks ?? []);
+    if (next.status === 'SEALED') progress.retry();
+  }
+
+  function refreshLifecycle(status?: 'SEALED' | 'UNLOCKED') {
+    if (status) {
+      setEditing(false);
+      setPanel('details');
+      setSealOpen(false);
+      setStoryChanges(undefined);
+      setUpdated(current => {
+        const previous = current ?? capsule;
+        if (!previous || previous.status === 'UNLOCKED') return previous;
+        return { ...previous, status,
+          capabilities: { canRename: false, canDelete: false, canManageSettings: false, canManageSharing: false,
+            canEditStory: false, canLeave: false } };
+      });
+      if (status === 'UNLOCKED') retryStory();
+    }
+    if (!status || status === 'SEALED') progress.retry();
+
+    lifecycleRequest.current?.abort();
+    const controller = new AbortController();
+    lifecycleRequest.current = controller;
+    void apiFetch<CapsuleResponse>(path, { signal: controller.signal }).then(({ capsule: next }) => {
+      if (!controller.signal.aborted) setUpdated(next);
+    }).catch(() => {
+      // A reconnect refreshes metadata again. Any committed read-only state remains enforced locally.
+    });
   }
 
   const realtime = useCapsuleRealtime(capsule && !accessMessage ? id : null, {
     onBlocks: changeBlocks,
+    onLifecycle: refreshLifecycle,
     onRename: (title, updatedAt) => setUpdated(current => current ? { ...current, title, updatedAt } : current),
     onAccessLost: message => {
+      lifecycleRequest.current?.abort();
       setAccessMessage(message);
       setUpdated(undefined);
       setStoryChanges(undefined);
@@ -132,17 +174,25 @@ function Capsule({ user, id }: { user: User; id: string }) {
     <>
       <CapsuleEditorShell capsule={capsule} editing={editing} busy={busy || textSaving} blocks={blocks}
         onlineUsers={realtime.onlineUsers} connected={realtime.connected}
-        sharingOpen={sharingOpen} onSharing={openSharing} onStory={() => setSharingOpen(false)}
-        details={sharingOpen && canSeeMembers ? <SharingMembersDrawer path={path} capsule={capsule} user={user}
+        sharingOpen={sharingOpen} onSharing={() => openPanel('sharing')} onStory={() => setPanel('details')}
+        settingsOpen={settingsOpen} onSettings={() => openPanel('settings')} onSeal={() => setSealOpen(true)}
+        details={settingsOpen && capsule.capabilities.canManageSettings
+          ? <ScheduleSettingsDrawer path={path} onClose={closePanel} onSaved={() => refreshLifecycle()} />
+          : sharingOpen && canSeeMembers ? <SharingMembersDrawer path={path} capsule={capsule} user={user}
           onlineUserIds={onlineUserIds} people={people.result?.data} invitations={invitations.result?.data?.invitations} recipients={recipients.result?.data?.recipients}
           loadError={people.result?.error ?? invitations.result?.error ?? recipients.result?.error}
-          onClose={closeSharing} onChange={refreshSharing} onLeave={() => router.replace('/workspace')} />
+          onClose={closePanel} onChange={refreshSharing} onLeave={() => router.replace('/workspace')} />
           : <CapsuleDetailsPanel capsule={capsule} userId={user.id} onlineUserIds={onlineUserIds} people={people.result?.data} recipients={recipients.result?.data?.recipients}
-            busy={busy || textSaving} onSharing={openSharing} onDelete={() => setConfirming(true)} />}>
+            busy={busy || textSaving} onSharing={() => openPanel('sharing')} onSettings={() => openPanel('settings')} onDelete={() => setConfirming(true)} />}>
         <header className="story-heading">
           <h1>{capsule.title}</h1>
           {capsule.capabilities.canRename && !editing && <button className="outline" onClick={() => setEditing(true)}>Rename</button>}
         </header>
+        {capsule.capabilities.canManageSettings && capsule.lastSealError && <div className="schedule-warning" role="alert">
+          <p>Automatic sealing could not run. {capsule.lastSealError}</p>
+          <button className="text-action" type="button" onClick={() => openPanel('settings')}>Open settings</button>
+          {blocks.length === 0 && <Link className="text-action" href="#capsule-add-block">Add block</Link>}
+        </div>}
         {editing && <CapsuleNameForm initialTitle={capsule.title} submitLabel="Save name" busy={busy}
           onCancel={() => setEditing(false)} onSave={rename} />}
         <div className="story-subtitle">
@@ -150,17 +200,20 @@ function Capsule({ user, id }: { user: User; id: string }) {
             : capsule.status === 'DRAFT' ? 'Your story begins here.' : 'This capsule is read-only.'}</p>
           <span>{capsule.status === 'DRAFT' ? 'Editing draft' : statusLabels[capsule.status]}</span>
         </div>
-        {!canReadStory ? <section className="story-canvas">
-          <h2>{capsule.status === 'SEALED' ? 'This story is sealed.' : 'This story is not available.'}</h2>
-          {capsule.status === 'SEALED' && <p>This capsule is sealed. Its story will be readable once opening conditions are met.</p>}
-        </section> : story && 'error' in story ? <section className="empty">
+        {capsule.status === 'SEALED' ? <SealedStatusPanel path={path} settings={progress.result?.data}
+          loadError={progress.result?.error} retry={progress.retry}
+          onApproved={unlocked => refreshLifecycle(unlocked ? 'UNLOCKED' : undefined)} />
+          : !canReadStory ? <section className="story-canvas"><h2>This story is not available.</h2></section>
+          : storyChanges === undefined && story && 'error' in story ? <section className="empty">
           <p role="alert" className="error">{storyErrorMessage(story.error)}</p>
           <button className="outline" type="button" onClick={retryStory}>Try again</button>
-        </section> : !story?.data ? <p className="empty" role="status">Loading story…</p>
+        </section> : storyChanges === undefined && !story?.data ? <p className="empty" role="status">Loading story…</p>
           : <StoryEditor capsulePath={path} editable={capsule.capabilities.canEditStory} blocks={blocks} onBlocks={changeBlocks}
             realtime={realtime} textSaving={textSaving} onTextSaving={setTextSaving} />}
       </CapsuleEditorShell>
-      {confirming && <DeleteDraftDialog capsule={capsule} onClose={() => setConfirming(false)}
+      {sealOpen && capsule.capabilities.canManageSettings && <SealCapsuleDialog path={path} onClose={() => setSealOpen(false)}
+        onSettings={() => { setSealOpen(false); openPanel('settings'); }} onSealed={refreshLifecycle} />}
+      {confirming && capsule.capabilities.canDelete && <DeleteDraftDialog capsule={capsule} onClose={() => setConfirming(false)}
         onDeleted={() => { setConfirming(false); router.replace('/workspace'); }} />}
     </>
   );

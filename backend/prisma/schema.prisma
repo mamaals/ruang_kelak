@@ -16,6 +16,7 @@ model User {
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   refreshTokens       RefreshToken[]
+  approvals           Approval[]
   ownedCapsules       Capsule[]
   createdBlocks       MemoryBlock[]
   uploadedMedia       MediaAsset[]
@@ -73,9 +74,74 @@ model Capsule {
   members      CapsuleMember[]
   recipients   CapsuleRecipient[]
   invitations  Invitation[]
+  unlockPolicy UnlockPolicy?
+  dependentConditions UnlockCondition[]
 
   @@index([ownerId, status, updatedAt(sort: Desc)])
   @@map("capsules")
+}
+
+enum UnlockConditionType {
+  GROUP_AND
+  GROUP_OR
+  TIME
+  APPROVAL
+  DEPENDENCY
+}
+
+enum ElectorateRule {
+  SEAL_TIME_EDITORS
+  SEAL_TIME_RECIPIENTS
+  EXPLICIT_LIST
+}
+
+model UnlockPolicy {
+  id         String            @id @default(uuid()) @db.Uuid
+  capsuleId  String            @unique @map("capsule_id") @db.Uuid
+  version    Int               @default(1)
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  capsule    Capsule           @relation(fields: [capsuleId], references: [id], onDelete: Cascade)
+  conditions UnlockCondition[]
+
+  @@map("unlock_policies")
+}
+
+model UnlockCondition {
+  id                  String              @id @default(uuid()) @db.Uuid
+  policyId            String              @map("policy_id") @db.Uuid
+  parentId            String?             @map("parent_id") @db.Uuid
+  nodeType            UnlockConditionType @map("node_type")
+  sortOrder           Int                 @map("sort_order")
+  unlockAt            DateTime?           @map("unlock_at") @db.Timestamptz(3)
+  requiredApprovals   Int?                @map("required_approvals")
+  electorateRule      ElectorateRule?     @map("electorate_rule")
+  electorateSnapshot  Json?               @map("electorate_snapshot")
+  dependencyCapsuleId String?             @map("dependency_capsule_id") @db.Uuid
+  createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  policy            UnlockPolicy      @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  parent            UnlockCondition?  @relation("ConditionTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children          UnlockCondition[] @relation("ConditionTree")
+  dependencyCapsule Capsule?          @relation(fields: [dependencyCapsuleId], references: [id], onDelete: Restrict)
+  approvals         Approval[]
+
+  @@index([policyId, parentId, sortOrder])
+  @@map("unlock_conditions")
+}
+
+model Approval {
+  id          String          @id @default(uuid()) @db.Uuid
+  conditionId String          @map("condition_id") @db.Uuid
+  userId      String          @map("user_id") @db.Uuid
+  approvedAt  DateTime        @default(now()) @map("approved_at") @db.Timestamptz(3)
+  condition   UnlockCondition @relation(fields: [conditionId], references: [id], onDelete: Cascade)
+  user        User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([conditionId, userId])
+  @@index([conditionId])
+  @@map("approvals")
 }
 
 enum BlockType {

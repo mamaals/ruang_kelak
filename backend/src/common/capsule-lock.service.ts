@@ -10,6 +10,7 @@ export type LockedCapsule = {
   scheduledSealAt: Date | null;
   sealedAt: Date | null;
   unlockedAt: Date | null;
+  lastSealError: string | null;
 };
 export type CapsuleLockContext = {
   /** `null` when the capsule does not exist. */
@@ -20,7 +21,7 @@ export type CapsuleLockContext = {
 
 type Entry = { tail: Promise<void>; refs: number };
 type LockedRow = { id: string; owner_id: string; status: CapsuleStatusName; scheduled_seal_at: Date | null;
-  sealed_at: Date | null; unlocked_at: Date | null };
+  sealed_at: Date | null; unlocked_at: Date | null; last_seal_error: string | null };
 
 /**
  * One mutation boundary per capsule. Layer 1 queues callers in this process (FIFO, ref-counted so the map
@@ -40,11 +41,11 @@ export class CapsuleLockService {
       const callbacks: (() => void | Promise<void>)[] = [];
       const result = await this.db.$transaction(async tx => {
         const [row] = await tx.$queryRaw<LockedRow[]>`
-          SELECT id, owner_id, status::text AS status, scheduled_seal_at, sealed_at, unlocked_at
-          FROM capsules WHERE id = ${capsuleId}::uuid FOR UPDATE`;
+          SELECT id, owner_id, status::text AS status, scheduled_seal_at, sealed_at, unlocked_at, last_seal_error
+          FROM capsules WHERE id = ${capsuleId}::uuid FOR NO KEY UPDATE`;
         return work(tx, {
           capsule: row ? { id: row.id, ownerId: row.owner_id, status: row.status, scheduledSealAt: row.scheduled_seal_at,
-            sealedAt: row.sealed_at, unlockedAt: row.unlocked_at } : null,
+            sealedAt: row.sealed_at, unlockedAt: row.unlocked_at, lastSealError: row.last_seal_error } : null,
           afterCommit: callback => { callbacks.push(callback); },
         });
       }, transactionOptions);
