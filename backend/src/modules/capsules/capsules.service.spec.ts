@@ -12,7 +12,7 @@ const locked: LockedCapsule = { id: 'c1', ownerId: 'u1', status: 'DRAFT', schedu
 function fixture(capsule: LockedCapsule | null = locked) {
   const model = { create: jest.fn().mockResolvedValue(row), count: jest.fn().mockResolvedValue(25), findMany: jest.fn().mockResolvedValue([row]),
     findUnique: jest.fn().mockResolvedValue(row), update: jest.fn().mockResolvedValue({ ...row, title: 'Baru' }), delete: jest.fn() };
-  const tx = { capsule: model };
+  const tx = { capsule: model, mediaAsset: { updateMany: jest.fn() } };
   const locks = { withCapsule: jest.fn(async (_id: string, work: (t: unknown, c: unknown) => Promise<unknown>) =>
     work(tx, { capsule, afterCommit: jest.fn() })) };
   const db = { capsule: model, $transaction: async (work: (client: typeof tx) => Promise<unknown>) => work(tx) };
@@ -100,7 +100,7 @@ describe('CapsulesService', () => {
     const cleanup = jest.spyOn(capsules, 'onDraftDeleted');
     try {
       await service.deleteDraft('u1', 'c1');
-      expect(cleanup).toHaveBeenCalledWith({ capsule: model }, 'c1');
+      expect(cleanup).toHaveBeenCalledWith(expect.objectContaining({ capsule: model }), 'c1');
       expect(cleanup.mock.invocationCallOrder[0]).toBeLessThan(model.delete.mock.invocationCallOrder[0]);
       expect(model.delete).toHaveBeenCalledWith({ where: { id: 'c1' } });
     } finally { cleanup.mockRestore(); }

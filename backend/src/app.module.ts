@@ -13,6 +13,13 @@ import { AuthService } from './modules/auth/auth.service';
 import { CsrfGuard, JwtAuthGuard } from './modules/auth/guards';
 import { LoginFailures } from './modules/auth/login-failures';
 import { createPasswordHasher, PasswordHasher } from './modules/auth/password-hasher';
+import { BlocksController } from './modules/blocks/blocks.controller';
+import { BlocksService } from './modules/blocks/blocks.service';
+import { MediaCleanupService } from './modules/media/media-cleanup.service';
+import { MediaController } from './modules/media/media.controller';
+import { MediaStorageService } from './modules/media/media-storage.service';
+import { MediaService } from './modules/media/media.service';
+import { DraftEditorUploadGuard, StagedUploadCleanup } from './modules/media/media-upload';
 import { CapsuleAuthzService } from './modules/capsules/capsule-authz.service';
 import { CapsulesController } from './modules/capsules/capsules.controller';
 import { CapsulesService } from './modules/capsules/capsules.service';
@@ -37,9 +44,10 @@ import { UsersService } from './modules/users/users.service';
         '*.password', '*.passwordHash', '*.confirmPassword', '*.accessToken', '*.refreshToken', '*.token', '*.tokenHash', '*.secret'], remove: true },
     } }),
   ],
-  controllers: [AuthController, CapsulesController, HealthController, UsersController],
+  controllers: [AuthController, CapsulesController, HealthController, UsersController, BlocksController, MediaController],
   providers: [PrismaService, UsersService, HealthService, AuthService, LoginFailures, CsrfGuard, JwtAuthGuard,
-    CapsuleLockService, CapsuleAuthzService, CapsulesService,
+    CapsuleLockService, CapsuleAuthzService, CapsulesService, BlocksService,
+    MediaStorageService, MediaService, MediaCleanupService, DraftEditorUploadGuard, StagedUploadCleanup,
     { provide: CONFIG, useFactory: () => readConfig() },
     { provide: PasswordHasher, useFactory: createPasswordHasher },
     { provide: APP_GUARD, useClass: ThrottlerGuard }],

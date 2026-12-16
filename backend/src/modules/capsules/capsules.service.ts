@@ -4,6 +4,7 @@ import { CapsuleLockService } from '../../common/capsule-lock.service';
 import { isCheckViolation, prismaErrorCode } from '../../common/db-errors';
 import { ApiError } from '../../common/errors';
 import { PrismaService, transactionOptions } from '../../common/prisma.service';
+import { orphanCapsuleAssets } from '../media/media.service';
 import { CapsuleAuthzService, CapsuleRole } from './capsule-authz.service';
 import { ListCapsulesQuery } from './capsules.dto';
 
@@ -16,8 +17,7 @@ export type CapsuleSummary = {
 const invalidTitle = () => new ApiError('VALIDATION_ERROR', 'Request validation failed', 400,
   [{ field: 'title', message: 'title is invalid' }]);
 
-/** Phase 3 attaches orphan-media cleanup here without touching the delete flow. */
-export const onDraftDeleted: (tx: Prisma.TransactionClient, capsuleId: string) => Promise<void> = async () => {};
+export const onDraftDeleted = orphanCapsuleAssets;
 
 @Injectable()
 export class CapsulesService {

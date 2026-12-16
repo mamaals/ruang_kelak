@@ -17,6 +17,8 @@ model User {
 
   refreshTokens RefreshToken[]
   ownedCapsules Capsule[]
+  createdBlocks MemoryBlock[]
+  uploadedMedia MediaAsset[]
 
   @@map("users")
 }
@@ -61,6 +63,73 @@ model Capsule {
   updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
   owner           User          @relation(fields: [ownerId], references: [id], onDelete: Restrict)
 
+  memoryBlocks MemoryBlock[]
+  mediaAssets  MediaAsset[]
+
   @@index([ownerId, status, updatedAt(sort: Desc)])
   @@map("capsules")
+}
+
+enum BlockType {
+  TEXT
+  IMAGE
+  AUDIO
+  VIDEO
+}
+
+enum MediaType {
+  IMAGE
+  AUDIO
+  VIDEO
+}
+
+enum MediaAssetStatus {
+  UPLOADED
+  ATTACHED
+  ORPHANED
+  DELETED
+}
+
+model MediaAsset {
+  id               String           @id @default(uuid()) @db.Uuid
+  capsuleId        String?          @map("capsule_id") @db.Uuid
+  uploaderId       String           @map("uploader_id") @db.Uuid
+  mediaType        MediaType        @map("media_type")
+  storageKey       String           @unique @map("storage_key") @db.VarChar(255)
+  originalFilename String           @map("original_filename") @db.VarChar(255)
+  mimeType         String           @map("mime_type") @db.VarChar(127)
+  sizeBytes        BigInt           @map("size_bytes")
+  status           MediaAssetStatus @default(UPLOADED)
+  orphanedAt       DateTime?        @map("orphaned_at") @db.Timestamptz(3)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  capsule     Capsule?     @relation(fields: [capsuleId], references: [id], onDelete: SetNull)
+  uploader    User         @relation(fields: [uploaderId], references: [id], onDelete: Restrict)
+  memoryBlock MemoryBlock?
+
+  @@index([capsuleId, status])
+  @@index([status, orphanedAt])
+  @@map("media_assets")
+}
+
+model MemoryBlock {
+  id           String   @id @default(uuid()) @db.Uuid
+  capsuleId    String   @map("capsule_id") @db.Uuid
+  creatorId    String   @map("creator_id") @db.Uuid
+  type         BlockType
+  position     Int
+  textContent  String?  @map("text_content") @db.Text
+  caption      String?  @db.VarChar(500)
+  mediaAssetId String?  @unique @map("media_asset_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  capsule    Capsule     @relation(fields: [capsuleId], references: [id], onDelete: Cascade)
+  creator    User        @relation(fields: [creatorId], references: [id], onDelete: Restrict)
+  mediaAsset MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
+
+  // The migration enforces initially deferred uniqueness for position changes.
+  @@index([capsuleId, position])
+  @@map("memory_blocks")
 }

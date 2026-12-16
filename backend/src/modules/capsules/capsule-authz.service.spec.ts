@@ -31,11 +31,29 @@ describe('CapsuleAuthzService', () => {
     expect(() => authz.authorize(draft, 'friend', 'delete')).toThrow(expect.objectContaining({ code: 'FORBIDDEN' }));
   });
 
+  it('applies story permissions independently of capsule metadata permissions', () => {
+    const related = jest.spyOn(authz, 'resolveRole').mockImplementation((_capsule, user) =>
+      user === 'owner' ? 'OWNER' : user === 'editor' ? 'COLLABORATOR' : user === 'recipient' ? 'RECIPIENT' : null);
+    try {
+      expect(authz.authorize(draft, 'editor', 'readStory')).toBe('COLLABORATOR');
+      expect(authz.authorize(draft, 'editor', 'editStory')).toBe('COLLABORATOR');
+      expect(() => authz.authorize(draft, 'recipient', 'readStory')).toThrow(expect.objectContaining({ status: 404 }));
+      expect(() => authz.authorize(draft, 'recipient', 'editStory')).toThrow(expect.objectContaining({ status: 403 }));
+      const sealed = { ...draft, status: 'SEALED' } as const;
+      for (const user of ['owner', 'editor', 'recipient'])
+        expect(() => authz.authorize(sealed, user, 'readStory')).toThrow(expect.objectContaining({ code: 'STORY_SEALED' }));
+      expect(() => authz.authorize(sealed, 'stranger', 'readStory')).toThrow(expect.objectContaining({ status: 404 }));
+      const opened = { ...draft, status: 'UNLOCKED' } as const;
+      expect(authz.authorize(opened, 'recipient', 'readStory')).toBe('RECIPIENT');
+      expect(() => authz.authorize(opened, 'editor', 'editStory')).toThrow(expect.objectContaining({ status: 409 }));
+    } finally { related.mockRestore(); }
+  });
+
   it('projects capabilities from role and status', () => {
     const all = (value: boolean) => ({ canRename: value, canDelete: value, canManageSettings: value, canManageSharing: value, canEditStory: value });
     expect(authz.capabilities('OWNER', 'DRAFT')).toEqual(all(true));
     expect(authz.capabilities('OWNER', 'SEALED')).toEqual(all(false));
     expect(authz.capabilities('OWNER', 'UNLOCKED')).toEqual(all(false));
-    expect(authz.capabilities('COLLABORATOR', 'DRAFT')).toEqual(all(false));
+    expect(authz.capabilities('COLLABORATOR', 'DRAFT')).toEqual({ ...all(false), canEditStory: true });
   });
 });

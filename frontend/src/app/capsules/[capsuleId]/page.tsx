@@ -8,6 +8,8 @@ import { CapsuleEditorShell } from '@/components/capsule-editor-shell';
 import { CapsuleNameForm } from '@/components/capsule-name-form';
 import { DeleteDraftDialog } from '@/components/delete-draft-dialog';
 import { ProtectedPage } from '@/components/protected-page';
+import { StoryEditor } from '@/components/story-editor';
+import { storyErrorMessage, type StoryBlock, type StoryResponse } from '@/lib/blocks';
 import { ApiError, type User } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { capsuleErrorMessage, capsuleHref, statusLabels, type CapsuleDetail, type CapsuleResponse } from '@/lib/capsules';
@@ -28,6 +30,10 @@ function Capsule({ user, id }: { user: User; id: string }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const capsule = updated ?? result?.data?.capsule;
+  const canReadStory = capsule?.status === 'UNLOCKED' || (capsule?.status === 'DRAFT' && capsule.role !== 'RECIPIENT');
+  const { result: story, retry: retryStory } = useCapsuleRequest<StoryResponse>(canReadStory ? path + '/blocks' : null);
+  const [storyChanges, setStoryChanges] = useState<StoryBlock[]>();
+  const blocks = canReadStory ? storyChanges ?? story?.data?.blocks ?? [] : [];
 
   async function rename(title: string) {
     setBusy(true);
@@ -56,7 +62,7 @@ function Capsule({ user, id }: { user: User; id: string }) {
 
   return (
     <>
-      <CapsuleEditorShell capsule={capsule} user={user} editing={editing} busy={busy}
+      <CapsuleEditorShell capsule={capsule} user={user} editing={editing} busy={busy} blocks={blocks}
         details={<CapsuleDetailsPanel capsule={capsule} user={user} busy={busy} onDelete={() => setConfirming(true)} />}>
         <header className="story-heading">
           <h1>{capsule.title}</h1>
@@ -65,25 +71,18 @@ function Capsule({ user, id }: { user: User; id: string }) {
         {editing && <CapsuleNameForm initialTitle={capsule.title} submitLabel="Save name" busy={busy}
           onCancel={() => setEditing(false)} onSave={rename} />}
         <div className="story-subtitle">
-          <p>{capsule.status === 'DRAFT' ? 'Your story begins here.' : 'This capsule is read-only.'}</p>
+          <p>{blocks.length ? 'One shared story · 1 member · ' + blocks.length + (blocks.length === 1 ? ' memory block' : ' memory blocks')
+            : capsule.status === 'DRAFT' ? 'Your story begins here.' : 'This capsule is read-only.'}</p>
           <span>{capsule.status === 'DRAFT' ? 'Editing draft' : statusLabels[capsule.status]}</span>
         </div>
-        <section className="story-canvas">
-          <h2>{capsule.status === 'DRAFT' ? 'Every story starts somewhere.' : 'No story blocks yet.'}</h2>
-          {capsule.capabilities.canEditStory && <>
-            <p>Write a letter, add a photograph, or save a voice or video.</p>
-            <small>Choose a memory block below to begin.</small>
-          </>}
-        </section>
-        {capsule.capabilities.canEditStory && <div className="add-blocks" aria-label="Add block">
-          <span>Add block</span>
-          <div className="block-buttons">
-            {['Text', 'Image', 'Audio', 'Video'].map(type => (
-              <button type="button" className="outline" key={type} disabled title="Story blocks launch in Phase 3">+ {type}</button>
-            ))}
-          </div>
-          <small>Story blocks launch in Phase 3</small>
-        </div>}
+        {!canReadStory ? <section className="story-canvas">
+          <h2>{capsule.status === 'SEALED' ? 'This story is sealed.' : 'This story is not available.'}</h2>
+          {capsule.status === 'SEALED' && <p>Its memories stay private until the capsule opens.</p>}
+        </section> : story && 'error' in story ? <section className="empty">
+          <p role="alert" className="error">{storyErrorMessage(story.error)}</p>
+          <button className="outline" type="button" onClick={retryStory}>Try again</button>
+        </section> : !story?.data ? <p className="empty" role="status">Loading story…</p>
+          : <StoryEditor capsulePath={path} editable={capsule.capabilities.canEditStory} blocks={blocks} onBlocks={setStoryChanges} />}
       </CapsuleEditorShell>
       {confirming && <DeleteDraftDialog capsule={capsule} onClose={() => setConfirming(false)}
         onDeleted={() => { setConfirming(false); router.replace('/workspace'); }} />}

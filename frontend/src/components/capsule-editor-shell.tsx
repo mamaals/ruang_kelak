@@ -4,6 +4,8 @@ import type { User } from '@/lib/api-client';
 import { monogram, type CapsuleDetail } from '@/lib/capsules';
 import { BrandWordmark } from './brand-wordmark';
 import { CapsuleStatusBadge } from './capsule-status-badge';
+import { StoryOutline } from './story-outline';
+import type { StoryBlock } from '@/lib/blocks';
 
 const upcomingViews = [
   { label: 'Members', phase: 4 },
@@ -11,13 +13,14 @@ const upcomingViews = [
   { label: 'Activity history', phase: 7 },
 ];
 
-export function CapsuleEditorShell({ capsule, user, editing, busy, children, details }: {
+export function CapsuleEditorShell({ capsule, user, editing, busy, children, details, blocks }: {
   capsule: CapsuleDetail;
   user: User;
   editing: boolean;
   busy: boolean;
   children: ReactNode;
   details: ReactNode;
+  blocks: StoryBlock[];
 }) {
   const canEdit = capsule.capabilities.canEditStory;
 
@@ -51,10 +54,7 @@ export function CapsuleEditorShell({ capsule, user, editing, busy, children, det
               </button>
             ))}
           </nav>
-          <section className="editor-outline">
-            <h2 className="eyebrow">Story outline</h2>
-            <p>Your blocks will appear here.</p>
-          </section>
+          <StoryOutline blocks={blocks} sealed={capsule.status === 'SEALED'} />
           <section className="editor-note">
             <h2>One shared story.</h2>
             <p>Everyone with editing access can arrange the memories together.</p>

@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ApiError, request, type Session } from './api-client';
+import { ApiError, request, requestBlob, type Session } from './api-client';
 
 type Auth = {
   status: 'loading' | 'authenticated' | 'unauthenticated';
@@ -9,6 +9,7 @@ type Auth = {
   login(email: string, password: string): Promise<void>;
   logout(): Promise<void>;
   apiFetch<T>(path: string, options?: RequestInit): Promise<T>;
+  apiFetchBlob(path: string, options?: RequestInit): Promise<Blob>;
 };
 const Context = createContext<Auth | null>(null);
 
@@ -55,18 +56,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loggingOut.current = false;
     }
   }
-  const apiFetch = useCallback(async function apiFetch<T>(path: string, options?: RequestInit) {
+  const authorized = useCallback(async function authorized<T>(
+    send: (path: string, options?: RequestInit, token?: string) => Promise<T>, path: string, options?: RequestInit,
+  ) {
     const token = current.current?.accessToken;
-    try { return await request<T>(path, options, token); }
+    try { return await send(path, options, token); }
     catch (err) {
       if (!(err instanceof ApiError) || err.status !== 401 || path.startsWith('/auth/') ||
           loggingOut.current || !current.current) throw err;
       const next = current.current.accessToken !== token ? current.current : await refreshSession();
-      return request<T>(path, options, next.accessToken);
+      return send(path, options, next.accessToken);
     }
   }, [refreshSession]);
+
+  const apiFetch = useCallback(<T,>(path: string, options?: RequestInit) => authorized(request<T>, path, options), [authorized]);
+  const apiFetchBlob = useCallback((path: string, options?: RequestInit) => authorized(requestBlob, path, options), [authorized]);
   return <Context.Provider value={{ session, status: !ready ? 'loading' : session ? 'authenticated' : 'unauthenticated',
-    login, logout, apiFetch }}>{children}</Context.Provider>;
+    login, logout, apiFetch, apiFetchBlob }}>{children}</Context.Provider>;
 }
 
 export function useAuth() {

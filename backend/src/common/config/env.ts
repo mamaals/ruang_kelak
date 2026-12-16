@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { resolve } from 'node:path';
 
 export function positive(env: NodeJS.ProcessEnv, key: string, fallback: number) {
   const n = Number(env[key] ?? fallback);
@@ -30,7 +31,10 @@ export function readConfig(env = process.env) {
   if (!secure && (sameSite === 'none' || env.NODE_ENV === 'production')) throw new Error('Secure cookies required');
   const cookieName = env.COOKIE_NAME_REFRESH ?? 'rk_refresh';
   if (!/^[a-zA-Z0-9_-]+$/.test(cookieName)) throw new Error('Invalid cookie name');
+  const mediaDir = env.MEDIA_STORAGE_DIR ?? '../storage/private';
+  if (!mediaDir.trim() || mediaDir.includes('\0')) throw new Error('Invalid MEDIA_STORAGE_DIR');
   return {
+    mediaStorageDir: resolve(mediaDir), mediaOrphanGraceHours: positive(env, 'MEDIA_ORPHAN_GRACE_HOURS', 24),
     accessSecret, pepper, origins, cookieName, port: positive(env, 'PORT', 4000),
     cookie: { path: '/api/v1/auth', httpOnly: true, sameSite, secure } as const,
     accessTtl: positive(env, 'JWT_ACCESS_TTL_SECONDS', 900),

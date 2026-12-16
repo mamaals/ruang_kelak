@@ -390,3 +390,91 @@ select { cursor: pointer; }
   .editor-details { grid-column: 1; border-left: 0; padding-inline: 1rem; }
   .story-canvas { min-height: 13rem; }
 }
+
+.editor-outline ol { display: grid; gap: .48rem; margin-top: .6rem; font-size: .8rem; }
+.editor-outline a { display: flex; gap: .45rem; overflow-wrap: anywhere; }
+.editor-outline a:hover { text-decoration: underline; text-underline-offset: .2em; }
+.editor-outline a span, .story-block-heading h2 span { flex: none; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.capsule-editor) { scroll-behavior: smooth; }
+}
+
+.story-block-list { display: grid; gap: .62rem; }
+.story-block {
+  display: grid;
+  gap: .52rem;
+  min-width: 0;
+  padding: .65rem .8rem .78rem;
+  border: 1px solid var(--divider-soft);
+  border-radius: .5rem;
+  background: var(--paper);
+  scroll-margin-block-start: 1rem;
+}
+.story-block-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .2rem .48rem;
+  min-width: 0;
+  font-size: .8rem;
+}
+.story-block-heading h2 { display: flex; align-items: center; gap: .5rem; font: 600 .83rem/1.4 var(--font-ui), sans-serif; letter-spacing: 0; }
+.story-block-heading p { margin-left: auto; min-width: 0; overflow-wrap: anywhere; color: var(--text-muted); }
+.story-drag, .story-more {
+  flex: none;
+  min-width: 1.65rem;
+  min-height: 1.65rem;
+  padding-inline: .18rem;
+  border-radius: .25rem;
+  color: var(--text-muted);
+}
+.story-drag { cursor: grab; touch-action: auto; }
+.story-drag:active { cursor: grabbing; }
+.story-more:hover, .story-drag:hover { background: var(--bg-parchment); }
+.story-menu-wrap { position: relative; flex: none; }
+.story-menu-wrap .row-menu { font-size: .85rem; }
+.story-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .98rem; }
+.story-media-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: center; gap: .85rem; }
+.story-image, .story-video {
+  display: grid;
+  min-width: 0;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: .35rem;
+  background: var(--bg-parchment);
+}
+.story-image img, .story-video video { width: 100%; height: 100%; min-width: 0; object-fit: cover; }
+.story-video video { object-fit: contain; background: var(--cta-dark); }
+.story-video-start { justify-self: start; width: min(100%, 9rem); aspect-ratio: 16 / 9; }
+.story-media-state { display: grid; place-content: center; gap: .4rem; padding: .55rem; text-align: center; color: var(--text-muted); font-size: .8rem; }
+.story-media-info { display: grid; min-width: 0; gap: .2rem; overflow-wrap: anywhere; }
+.story-caption { font: 500 1.1rem/1.35 var(--font-story), Georgia, serif; white-space: pre-wrap; }
+.story-filename, .story-time, .story-input-note { color: var(--text-muted); font-size: .77rem; }
+.story-media-actions { display: flex; flex-wrap: wrap; gap: .4rem .7rem; }
+.story-media-actions button { padding: .13rem 0; text-align: left; }
+.story-audio-row { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; min-width: 0; }
+.story-audio-row > .outline { min-height: 2.3rem; min-width: 4.3rem; }
+.story-audio-main { flex: 1 1 8rem; min-width: 0; }
+.story-waveform { width: 90px; height: 24px; }
+.story-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.story-form { display: grid; gap: .62rem; min-width: 0; }
+.story-form textarea {
+  width: 100%;
+  min-width: 0;
+  padding: .6rem .7rem;
+  border: 1px solid var(--border-tan);
+  border-radius: .45rem;
+  background: var(--paper);
+  font-weight: 400;
+  resize: vertical;
+}
+.story-form textarea:focus-visible { outline: 2px solid var(--text-muted); outline-offset: 2px; }
+.story-form input[type=file] { font-size: .88rem; overflow: hidden; }
+.story-inline-form { margin-top: .2rem; }
+@media (max-width: 600px) {
+  .story-media-row { grid-template-columns: minmax(0, 1fr); gap: .48rem; }
+  .story-image { max-width: 24rem; }
+  .story-block-heading p { max-width: 45%; }
+  .story-block-heading { gap: .2rem .3rem; }
+  .editor-outline ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

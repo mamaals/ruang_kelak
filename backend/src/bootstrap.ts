@@ -1,5 +1,6 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
+import { json, type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { CONFIG, Config } from './common/config/env';
@@ -16,8 +17,14 @@ export function configure(app: INestApplication) {
   app.use(cookieParser());
   app.enableCors({ origin: config.origins, credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Authorization', 'Content-Type', 'X-Requested-With'],
-    exposedHeaders: ['X-Request-Id', 'Retry-After'], maxAge: 600 });
+    allowedHeaders: ['Authorization', 'Content-Type', 'X-Requested-With', 'Range'],
+    exposedHeaders: ['X-Request-Id', 'Retry-After', 'Accept-Ranges', 'Content-Range', 'Content-Length', 'Content-Disposition'], maxAge: 600 });
+  // A JSON-escaped astral character can take 12 bytes on the wire.
+  const storyJson = json({ limit: '610kb' });
+  // Keep Nest's default JSON parser registered for all other routes.
+  app.use('/api/v1/capsules/:capsuleId/blocks', function storyBody(req: Request, res: Response, next: NextFunction) {
+    return storyJson(req, res, next);
+  });
   app.useGlobalFilters(new HttpExceptionFilter());
   app.useGlobalPipes(new ValidationPipe({
     whitelist: true, forbidNonWhitelisted: true, transform: true,
