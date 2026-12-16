@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { randomBytes } from 'node:crypto';
 import { readConfig } from '../../common/config/env';
@@ -76,13 +77,18 @@ it('uses a non-key-update lock for the user and an update lock for the token', a
   expect(tokenQuery.join('?')).toMatch(/FROM refresh_tokens\b[\s\S]*FOR UPDATE$/);
 });
 
+afterEach(() => jest.restoreAllMocks());
+
 it.each(['P2028', 'P2034', 'P1017', 'P2024'])('retries logout once after Prisma %s', async code => {
+  const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
   const { auth, tx, db } = fixture();
   db.$transaction.mockRejectedValueOnce(Object.assign(new Error('Transient failure'), { code }));
   tx.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([row]);
 
   await expect(auth.logout(raw)).resolves.toBeUndefined();
   expect(db.$transaction).toHaveBeenCalledTimes(2);
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(warn).toHaveBeenCalledWith({ prismaCode: code }, 'Retrying logout after transient error');
   expect(db.$transaction).toHaveBeenNthCalledWith(1, expect.any(Function), { maxWait: 5000, timeout: 10000 });
   expect(db.$transaction).toHaveBeenNthCalledWith(2, expect.any(Function), { maxWait: 5000, timeout: 10000 });
   expect(tx.refreshToken.updateMany).toHaveBeenCalledWith({
@@ -91,6 +97,7 @@ it.each(['P2028', 'P2034', 'P1017', 'P2024'])('retries logout once after Prisma 
 });
 
 it('propagates a permanent failure or a second transient failure during logout', async () => {
+  const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
   const { auth, db } = fixture();
   const timeout = Object.assign(new Error('Transaction timed out'), { code: 'P2028' });
   const permanent = Object.assign(new Error('Unexpected database failure'), { code: 'P2003' });
@@ -98,6 +105,7 @@ it('propagates a permanent failure or a second transient failure during logout',
   db.$transaction.mockRejectedValueOnce(permanent);
   await expect(auth.logout(raw)).rejects.toBe(permanent);
   expect(db.$transaction).toHaveBeenCalledTimes(1);
+  expect(warn).not.toHaveBeenCalled();
 
   db.$transaction.mockClear().mockRejectedValueOnce(timeout).mockRejectedValueOnce(timeout);
   await expect(auth.logout(raw)).rejects.toBe(timeout);

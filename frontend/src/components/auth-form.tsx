@@ -2,15 +2,20 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { errorMessage, request } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
+import { PasswordField } from './password-field';
 
 export function AuthForm({ register = false, registered = false }: { register?: boolean; registered?: boolean }) {
-  const { login } = useAuth();
+  const { login, status } = useAuth();
   const router = useRouter();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (status === 'authenticated') router.replace('/workspace');
+  }, [router, status]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -20,10 +25,10 @@ export function AuthForm({ register = false, registered = false }: { register?: 
     const name = String(data.get('name') ?? '').trim();
     setError('');
     if (register) {
-      if (!name) return setError('Isi nama Anda.');
+      if (!name) return setError('Please enter your full name.');
       if ([...password].length < 8 || [...password].length > 128 || !/\S/.test(password))
-        return setError('Gunakan kata sandi 8–128 karakter yang tidak hanya berisi spasi.');
-      if (password !== data.get('confirmPassword')) return setError('Konfirmasi kata sandi belum cocok.');
+        return setError('Use a password of 8–128 characters that is not only spaces.');
+      if (password !== data.get('confirmPassword')) return setError('Password confirmation does not match.');
     }
     setBusy(true);
     try {
@@ -37,14 +42,25 @@ export function AuthForm({ register = false, registered = false }: { register?: 
     } catch (err) { setError(errorMessage(err)); }
     finally { setBusy(false); }
   }
-  return <>{registered && <p role="status" className="notice">Akun berhasil dibuat. Silakan masuk.</p>}
-    <form onSubmit={submit}>
-      {register && <label>Nama<input name="name" autoComplete="name" required maxLength={120} /></label>}
-      <label>Email<input name="email" type="email" autoComplete="email" required maxLength={254} /></label>
-      <label>Kata sandi<input name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} required /></label>
-      {register && <label>Konfirmasi kata sandi<input name="confirmPassword" type="password" autoComplete="new-password" required /></label>}
-      {error && <p role="alert" className="error">{error}</p>}
-      <button className="button" disabled={busy} type="submit">{busy ? 'Memproses…' : register ? 'Buat akun' : 'Masuk'} <span aria-hidden="true">→</span></button>
-    </form><p className="alternate">{register ? 'Sudah punya akun?' : 'Belum punya akun?'}{' '}
-      <Link href={register ? '/login' : '/register'}>{register ? 'Masuk' : 'Daftar'}</Link></p></>;
+
+  if (status === 'authenticated') return <p role="status">Opening your workspace…</p>;
+  const action = register ? 'Create account' : 'Sign in';
+  const pendingAction = register ? 'Creating account…' : 'Signing in…';
+  return (
+    <>
+      {registered && <p role="status" className="notice">Account created. Please sign in.</p>}
+      <form className="auth-form" onSubmit={submit}>
+        {register && <label>Full name<input name="name" placeholder="Your name" autoComplete="name" required maxLength={120} /></label>}
+        <label>Email address<input name="email" type="email" placeholder="you@example.com" autoComplete="email" required maxLength={254} /></label>
+        <PasswordField name="password" label="Password" required placeholder={register ? 'Create a password' : 'Enter your password'}
+          autoComplete={register ? 'new-password' : 'current-password'} />
+        {register && <PasswordField name="confirmPassword" label="Confirm password" required placeholder="Repeat your password" autoComplete="new-password" />}
+        {error && <p role="alert" className="error">{error}</p>}
+        <button className="button" type="submit" disabled={busy}>{busy ? pendingAction : action}</button>
+      </form>
+      <p className="auth-alternate">{register ? 'Already have an account?' : 'New to Ruang Kelak?'}{' '}
+        <Link href={register ? '/login' : '/register'}>{register ? 'Sign in' : 'Create an account'}</Link>
+      </p>
+    </>
+  );
 }

@@ -24,11 +24,20 @@ describe('code-point length validation', () => {
   });
   it('rejects invisible format characters before trimming titles', async () => {
     for (const dto of [CreateCapsuleDto, RenameCapsuleDto]) {
-      for (const title of [' \u200b \t', 'Ke\u200bnangan', '\ufeffKenangan', 'Kenangan\ufeff']) {
+      for (const title of [' \u200b \t', 'Ke\u200bnangan', '\ufeffKenangan', 'Kenangan\ufeff', 'a\u202eb',
+        '\u200d', '  \u200c\u200d  ']) {
         expect(await errors(dto, { title })).toEqual(['title']);
       }
     }
   });
+});
+
+it('accepts joiners in compound emoji and written words', async () => {
+  for (const dto of [CreateCapsuleDto, RenameCapsuleDto]) {
+    for (const title of ['Keluarga 👨‍👩‍👧', '👩‍💻', 'می‌خواهم']) {
+      expect(await errors(dto, { title })).toEqual([]);
+    }
+  }
 });
 
 describe('ListCapsulesQuery', () => {

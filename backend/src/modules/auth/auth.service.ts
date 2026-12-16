@@ -118,6 +118,7 @@ export class AuthService implements OnModuleInit {
     } catch (error) {
       const code = prismaErrorCode(error);
       if (!code || !logoutRetryCodes.has(code)) throw error;
+      this.logger.warn({ prismaCode: code }, 'Retrying logout after transient error');
       await revoke();
     }
   }

@@ -23,14 +23,14 @@ export async function request<T>(path: string, options: RequestInit = {}, token?
 export function errorMessage(err: unknown) {
   if (err instanceof ApiError) {
     switch (err.code) {
-      case 'EMAIL_ALREADY_EXISTS': return 'Email ini sudah terdaftar. Silakan masuk.';
-      case 'INVALID_CREDENTIALS': return 'Email atau kata sandi salah.';
-      case 'RATE_LIMIT_EXCEEDED': return 'Terlalu banyak percobaan. Tunggu sebentar sebelum mencoba lagi.';
+      case 'EMAIL_ALREADY_EXISTS': return 'This email is already registered. Please sign in.';
+      case 'INVALID_CREDENTIALS': return 'Invalid email or password.';
+      case 'RATE_LIMIT_EXCEEDED': return 'Please wait a moment before trying again.';
       case 'VALIDATION_ERROR':
-        if (err.field === 'email') return 'Periksa kembali alamat email Anda.';
-        if (err.field === 'password') return 'Gunakan kata sandi 8–128 karakter yang tidak hanya berisi spasi.';
-        return 'Periksa kembali nama dan isian formulir Anda.';
+        if (err.field === 'email') return 'Check your email address.';
+        if (err.field === 'password') return 'Use a password of 8–128 characters that is not only spaces.';
+        return 'Check your name and the other form fields.';
     }
   }
-  return 'Gagal menghubungi Ruang Kelak. Silakan coba lagi.';
+  return 'Could not reach Ruang Kelak. Please try again.';
 }

@@ -46,7 +46,10 @@ describe('CapsulesService', () => {
 
   it('lists owned capsules with filters, tie-break order and pagination metadata', async () => {
     const { service, model } = fixture();
+    model.count.mockResolvedValueOnce(25).mockResolvedValueOnce(30);
     const result = await service.list('u1', query({ status: 'SEALED', search: 'ju', sort: 'title:desc', page: 2, limit: 10 }));
+    expect(result.counts).toEqual({ all: 30, owned: 30, shared: 0, invitations: 0 });
+    expect(model.count).toHaveBeenNthCalledWith(2, { where: { ownerId: 'u1' } });
     expect(model.findMany).toHaveBeenCalledWith({ where: { ownerId: 'u1', status: 'SEALED', title: { contains: 'ju', mode: 'insensitive' } },
       orderBy: [{ title: 'desc' }, { id: 'asc' }], skip: 10, take: 10 });
     expect(result.pagination).toEqual({ page: 2, limit: 10, total: 25, totalPages: 3, hasNextPage: true, hasPrevPage: true });
@@ -62,11 +65,16 @@ describe('CapsulesService', () => {
     expect((await service.list('u1', query({ page: 4 }))).pagination).toMatchObject({ totalPages: 1, hasNextPage: false, hasPrevPage: true });
   });
 
-  it('answers the shared scope with an empty page without touching the database', async () => {
+  it('counts owned capsules for the shared view without fetching shared rows', async () => {
     const { service, model } = fixture();
     const result = await service.list('u1', query({ scope: 'shared' }));
-    expect(result).toEqual({ items: [], pagination: { page: 1, limit: 12, total: 0, totalPages: 0, hasNextPage: false, hasPrevPage: false } });
-    expect(model.count).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      items: [], counts: { all: 25, owned: 25, shared: 0, invitations: 0 },
+      pagination: { page: 1, limit: 12, total: 0, totalPages: 0, hasNextPage: false, hasPrevPage: false },
+    });
+    expect(model.count).toHaveBeenCalledTimes(1);
+    expect(model.count).toHaveBeenCalledWith({ where: { ownerId: 'u1' } });
+    expect(model.findMany).not.toHaveBeenCalled();
   });
 
   it('hides unrelated and missing capsules on read', async () => {

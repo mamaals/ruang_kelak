@@ -1,4 +1,8 @@
 import { AuthForm } from '@/components/auth-form';
-import { AuthScreen } from '@/components/auth-screen';
-export const metadata = { title: 'Daftar' };
-export default function Register() { return <AuthScreen register><AuthForm register /></AuthScreen>; }
+import { AuthSplitLayout } from '@/components/auth-split-layout';
+
+export const metadata = { title: 'Register' };
+
+export default function Register() {
+  return <AuthSplitLayout variant="register"><AuthForm register /></AuthSplitLayout>;
+}

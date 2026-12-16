@@ -19,7 +19,7 @@ const defaults: Record<number, [string, string]> = {
   503: ['SERVICE_UNAVAILABLE', 'Service unavailable'],
 };
 
-const unavailablePrismaCodes = new Set(['P1001', 'P1017', 'P2024', 'P2028']);
+const unavailablePrismaCodes = new Set(['P1001', 'P1017', 'P2024', 'P2028', 'P2034']);
 
 // Errors raised by Express middleware (body-parser and other http-errors) are not HttpExceptions.
 function externalStatus(exception: unknown) {

@@ -13,6 +13,6 @@ export function ProtectedPage({ children }: { children: (user: User) => ReactNod
     if (status === 'unauthenticated') router.replace('/login');
   }, [router, status]);
 
-  if (!session) return <main className="page loading" role="status">Memeriksa sesi…</main>;
+  if (!session) return <main className="page loading" role="status">Checking your session…</main>;
   return children(session.user);
 }

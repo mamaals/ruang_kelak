@@ -90,17 +90,21 @@ it('returns only discoverable capsules across scopes, statuses and literal title
   }
   const shared = await api(app).get(path).set(headers).query({ scope: 'shared', page: 2 }).expect(200);
   expect(shared.body).toEqual({
-    items: [], pagination: { page: 2, limit: 12, total: 0, totalPages: 0, hasNextPage: false, hasPrevPage: false },
+    items: [], counts: { all: 3, owned: 3, shared: 0, invitations: 0 },
+    pagination: { page: 2, limit: 12, total: 0, totalPages: 0, hasNextPage: false, hasPrevPage: false },
   });
   for (const { status, title } of capsules) {
-    expect(summaryTitles(await api(app).get(path).set(headers).query({ status, search: 'cERITA' }).expect(200)))
-      .toEqual([title]);
+    const filtered = await api(app).get(path).set(headers).query({ status, search: 'cERITA' }).expect(200);
+    expect(summaryTitles(filtered)).toEqual([title]);
+    expect(filtered.body.pagination.total).toBe(1);
+    expect(filtered.body.counts).toEqual({ all: 3, owned: 3, shared: 0, invitations: 0 });
   }
   expect(summaryTitles(await api(app).get(path).set(headers).query({ search: '  %_  ' }).expect(200)))
     .toEqual([capsules[0].title]);
   expect(summaryTitles(await api(app).get(path).set(headers).query({ search: 'rahasia' }).expect(200))).toEqual([]);
-  expect(summaryTitles(await api(app).get(path).set(other.headers).query({ search: 'CERITA' }).expect(200)))
-    .toEqual(['Cerita rahasia']);
+  const otherResults = await api(app).get(path).set(other.headers).query({ search: 'CERITA' }).expect(200);
+  expect(summaryTitles(otherResults)).toEqual(['Cerita rahasia']);
+  expect(otherResults.body.counts).toEqual({ all: 1, owned: 1, shared: 0, invitations: 0 });
 });
 
 it('supports all sort directions and consistent pagination including out-of-range pages', async () => {
@@ -132,7 +136,8 @@ it('supports all sort directions and consistent pagination including out-of-rang
   const page = Number.MAX_SAFE_INTEGER;
   const outOfRange = await paged(page);
   expect(outOfRange.body).toEqual({
-    items: [], pagination: { page, limit: 2, total: 3, totalPages: 2, hasNextPage: false, hasPrevPage: true },
+    items: [], counts: { all: 3, owned: 3, shared: 0, invitations: 0 },
+    pagination: { page, limit: 2, total: 3, totalPages: 2, hasNextPage: false, hasPrevPage: true },
   });
 });
 

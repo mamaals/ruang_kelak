@@ -44,7 +44,7 @@ describe('HttpExceptionFilter', () => {
     expect(logged).toHaveBeenLastCalledWith(expect.objectContaining({ errorName: 'string' }), expect.any(String));
   });
 
-  it.each(['P2028', 'P1017', 'P2024', 'P1001'])('returns a retryable 503 and logs only safe details for %s', code => {
+  it.each(['P2028', 'P1017', 'P2024', 'P1001', 'P2034'])('returns a retryable 503 and logs only safe details for %s', code => {
     const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation();
     const codeField = code === 'P1001' ? { errorCode: code } : { code };
     const error = Object.assign(new Error('Private connection string and SQL'), codeField, {

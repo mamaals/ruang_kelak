@@ -41,17 +41,22 @@ export class CapsulesService {
       where.title = { contains: search.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' };
     }
     const [field, direction] = sort.split(':') as ['updatedAt' | 'createdAt' | 'title', 'asc' | 'desc'];
-    const [total, rows] = scope === 'shared' ? [0, [] as Capsule[]] : await this.db.$transaction(async tx => {
-      const total = await tx.capsule.count({ where });
-      const skip = (page - 1) * limit;
-      const rows = skip >= total ? [] : await tx.capsule.findMany({
-        where, orderBy: [{ [field]: direction }, { id: 'asc' }], skip, take: limit,
-      });
-      return [total, rows] as const;
-    }, { ...transactionOptions, isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    const ownedWhere = { ownerId: userId };
+    const [total, rows, ownedCount] = scope === 'shared'
+      ? [0, [] as Capsule[], await this.db.capsule.count({ where: ownedWhere })]
+      : await this.db.$transaction(async tx => {
+        const total = await tx.capsule.count({ where });
+        const ownedCount = status || search ? await tx.capsule.count({ where: ownedWhere }) : total;
+        const skip = (page - 1) * limit;
+        const rows = skip >= total ? [] : await tx.capsule.findMany({
+          where, orderBy: [{ [field]: direction }, { id: 'asc' }], skip, take: limit,
+        });
+        return [total, rows, ownedCount] as const;
+      }, { ...transactionOptions, isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
     const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
     return {
       items: rows.map(row => this.summary(row, 'OWNER')),
+      counts: { all: ownedCount, owned: ownedCount, shared: 0, invitations: 0 },
       pagination: { page, limit, total, totalPages, hasNextPage: page < totalPages, hasPrevPage: page > 1 && totalPages > 0 },
     };
   }
