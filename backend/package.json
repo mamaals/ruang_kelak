@@ -7,10 +7,11 @@
     "build": "nest build",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src test",
+    "lint": "eslint src test scripts",
+    "demo:seed": "ts-node scripts/seed-demo.ts",
     "test": "jest --config ./jest.config.ts --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json --runInBand",
-    "test:cov": "jest --config ./jest.cov.config.ts --coverage --runInBand",
+    "test:cov": "jest --config ./jest.cov.config.ts --coverage",
     "prisma:migrate:dev": "prisma migrate dev",
     "prisma:migrate:deploy": "prisma migrate deploy"
   },

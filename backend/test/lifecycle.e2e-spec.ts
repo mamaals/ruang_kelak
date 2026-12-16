@@ -196,6 +196,13 @@ it('recovers missed schedules and openings once, records failures, and clears th
   const sealed = jest.spyOn(seam, 'onSealed');
   const unlocked = jest.spyOn(seam, 'onUnlocked');
 
+  const collaborator = await actor('Race collaborator');
+  const recipient = await actor('Race recipient');
+  await db.capsuleMember.create({ data: { capsuleId: valid.id, userId: collaborator.id } });
+  await db.capsuleRecipient.create({ data: {
+    capsuleId: valid.id, userId: recipient.id, recipientEmail: recipient.email, grantedById: owner.id,
+  } });
+
   const sealedAt = later(3);
   await Promise.all([scheduler.reconcile(sealedAt), seal(valid, owner)]);
   const after = await db.capsule.findUniqueOrThrow({ where: { id: valid.id } });
@@ -216,6 +223,18 @@ it('recovers missed schedules and openings once, records failures, and clears th
   expect(await db.capsule.count({ where: { status: 'UNLOCKED' } })).toBe(3);
   await scheduler.reconcile(later(4));
   expect(unlocked).toHaveBeenCalledTimes(3);
+  const transitions = ['CAPSULE_SEALED', 'CAPSULE_UNLOCKED'] as const;
+  const activity = await db.activityLog.findMany({
+    where: { capsuleId: valid.id, action: { in: [...transitions] } }, select: { action: true },
+  });
+  expect(activity.map(row => row.action).sort()).toEqual([...transitions]);
+  const notifications = await db.notification.findMany({
+    where: { capsuleId: valid.id, eventType: { in: [...transitions] } },
+    select: { eventType: true, recipientUserId: true, recipientEmail: true },
+  });
+  expect(notifications).toHaveLength(6);
+  expect(notifications).toEqual(expect.arrayContaining(transitions.flatMap(eventType =>
+    [owner, collaborator, recipient].map(user => ({ eventType, recipientUserId: user.id, recipientEmail: user.email })))));
   await api(app).post(valid.path + '/blocks').set(owner.headers).send({ type: 'TEXT', textContent: 'Too late' }).expect(409);
 });
 

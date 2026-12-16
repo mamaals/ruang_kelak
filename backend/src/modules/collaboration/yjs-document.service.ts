@@ -32,19 +32,19 @@ function hydrate(doc: Y.Doc, block: Pick<TextBlock, 'textContent'> & { documentS
   return text;
 }
 
+export function createInitialState(initialText = '') {
+  validateText(initialText);
+  const doc = new Y.Doc();
+  try {
+    hydrate(doc, { textContent: initialText });
+    return { ...snapshot(doc), textContent: initialText };
+  } finally { doc.destroy(); }
+}
+
 @Injectable()
 export class YjsDocumentService {
   constructor(private readonly locks: CapsuleLockService, private readonly authz: CapsuleAuthzService,
     private readonly events: RealtimeEventsService) {}
-
-  createInitialState(initialText = '') {
-    validateText(initialText);
-    const doc = new Y.Doc();
-    try {
-      hydrate(doc, { textContent: initialText });
-      return { ...snapshot(doc), textContent: initialText };
-    } finally { doc.destroy(); }
-  }
 
   async replaceTextInTx(tx: Prisma.TransactionClient, block: TextBlock, nextText: string) {
     validateText(nextText);
@@ -118,7 +118,7 @@ export class YjsDocumentService {
   private async readOrInitialize(tx: Prisma.TransactionClient, block: TextBlock) {
     const stored = block.documentState;
     if (stored) return { blockId: block.id, state: Buffer.from(stored.yjsState), revision: stored.revision };
-    const { yjsState, stateVector } = this.createInitialState(block.textContent ?? '');
+    const { yjsState, stateVector } = createInitialState(block.textContent ?? '');
     await tx.documentState.create({ data: { blockId: block.id, yjsState, stateVector } });
     return { blockId: block.id, state: yjsState, revision: 0 };
   }

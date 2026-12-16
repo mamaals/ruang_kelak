@@ -6,7 +6,7 @@ import { PrismaService, transactionOptions } from '../../common/prisma.service';
 import { recordActivity } from '../activity/activity.service';
 import { CapsuleAuthzService } from '../capsules/capsule-authz.service';
 import { RealtimeEventsService } from '../collaboration/realtime-events.service';
-import { YjsDocumentService } from '../collaboration/yjs-document.service';
+import { createInitialState, YjsDocumentService } from '../collaboration/yjs-document.service';
 import { publicMedia } from '../media/media.service';
 import { CreateBlockDto, EditBlockDto, ReorderBlockDto } from './blocks.dto';
 
@@ -64,7 +64,7 @@ export class BlocksService {
       }
 
       const position = await tx.memoryBlock.count({ where: { capsuleId } });
-      const initial = dto.type === 'TEXT' ? this.docs.createInitialState(dto.textContent) : undefined;
+      const initial = dto.type === 'TEXT' ? createInitialState(dto.textContent) : undefined;
       const block = await tx.memoryBlock.create({
         data: {
           capsuleId, creatorId: userId, position, type: dto.type, mediaAssetId: dto.mediaAssetId,

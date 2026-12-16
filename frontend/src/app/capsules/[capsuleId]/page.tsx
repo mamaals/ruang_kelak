@@ -175,11 +175,13 @@ function Capsule({ user, id }: { user: User; id: string }) {
 
   if (!capsule) {
     const error = result?.error;
+    const denied = error instanceof ApiError && error.status === 403;
     const unavailable = error instanceof ApiError && (error.status === 404 || error.status === 400);
     return (
       <main className="editor-fallback">
         <Link href="/workspace" className="back-link">← Back to all capsules</Link>
         {!result ? <p className="empty" role="status">Loading capsule…</p>
+          : denied ? <h1>You do not have permission to view this capsule.</h1>
           : unavailable ? <h1>Capsule not found or you do not have access.</h1>
           : <div className="empty">
             <p className="error" role="alert">{capsuleErrorMessage(error)}</p>

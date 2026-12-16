@@ -3,14 +3,14 @@ import * as Y from 'yjs';
 import { CapsuleLockService } from '../../common/capsule-lock.service';
 import { CapsuleAuthzService } from '../capsules/capsule-authz.service';
 import { RealtimeEventsService } from './realtime-events.service';
-import { MAX_UPDATE_BYTES, MAX_YJS_STATE_BYTES, YjsDocumentService } from './yjs-document.service';
+import { createInitialState, MAX_UPDATE_BYTES, MAX_YJS_STATE_BYTES, YjsDocumentService } from './yjs-document.service';
 
 const withCapsule = jest.fn();
 const service = new YjsDocumentService({ withCapsule } as unknown as CapsuleLockService,
   new CapsuleAuthzService(), new RealtimeEventsService());
 
 it('seeds the same plain text and state vector that the client can hydrate', () => {
-  const state = service.createInitialState('👩‍🚀\nHello');
+  const state = createInitialState('👩‍🚀\nHello');
   const restored = new Y.Doc();
   Y.applyUpdate(restored, state.yjsState);
   expect(restored.getText('content').toString()).toBe(state.textContent);
@@ -19,8 +19,8 @@ it('seeds the same plain text and state vector that the client can hydrate', () 
 });
 
 it('rejects invalid plain text before it can seed a document', () => {
-  expect(() => service.createInitialState('hello\u200b')).toThrow('Invalid story text');
-  expect(() => service.createInitialState('👋'.repeat(50_001))).toThrow('Invalid story text');
+  expect(() => createInitialState('hello\u200b')).toThrow('Invalid story text');
+  expect(() => createInitialState('👋'.repeat(50_001))).toThrow('Invalid story text');
 });
 
 it('rejects nonbinary, empty and oversized payloads before acquiring a capsule lock', async () => {
