@@ -5,14 +5,18 @@ import { isCheckViolation, prismaErrorCode } from '../../common/db-errors';
 import { ApiError } from '../../common/errors';
 import { PrismaService, transactionOptions } from '../../common/prisma.service';
 import { orphanCapsuleAssets } from '../media/media.service';
-import { CapsuleAuthzService, CapsuleRole } from './capsule-authz.service';
+import { actionableInvitations } from '../sharing/sharing.queries';
+import { CapsuleAuthzService, CapsuleRole, recipientAccess } from './capsule-authz.service';
 import { ListCapsulesQuery } from './capsules.dto';
 
 export type CapsuleSummary = {
   id: string; title: string; role: CapsuleRole; status: Capsule['status'];
   openingSummary: { kind: 'UNSET' | 'TIME' | 'CONDITIONAL'; unlockAt: string | null };
-  updatedAt: Date; createdAt: Date;
+  updatedAt: Date; createdAt: Date; memberCount: number;
 };
+
+const activeMemberCount = { select: { members: { where: { status: 'ACTIVE' } } } } satisfies Prisma.CapsuleCountOutputTypeDefaultArgs;
+const repeatableRead = { ...transactionOptions, isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead };
 
 const invalidTitle = () => new ApiError('VALIDATION_ERROR', 'Request validation failed', 400,
   [{ field: 'title', message: 'title is invalid' }]);
@@ -35,49 +39,69 @@ export class CapsulesService {
 
   async list(userId: string, query: ListCapsulesQuery) {
     const { scope, status, search, sort, page, limit } = query;
-    const where: Prisma.CapsuleWhereInput = { ownerId: userId, ...(status ? { status } : {}) };
-    if (search) {
-      // Prisma uses ILIKE for contains; escape pattern characters so search stays literal.
-      where.title = { contains: search.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' };
-    }
     const [field, direction] = sort.split(':') as ['updatedAt' | 'createdAt' | 'title', 'asc' | 'desc'];
-    const ownedWhere = { ownerId: userId };
-    const [total, rows, ownedCount] = scope === 'shared'
-      ? [0, [] as Capsule[], await this.db.capsule.count({ where: ownedWhere })]
-      : await this.db.$transaction(async tx => {
-        const total = await tx.capsule.count({ where });
-        const ownedCount = status || search ? await tx.capsule.count({ where: ownedWhere }) : total;
-        const skip = (page - 1) * limit;
-        const rows = skip >= total ? [] : await tx.capsule.findMany({
-          where, orderBy: [{ [field]: direction }, { id: 'asc' }], skip, take: limit,
+    return this.db.$transaction(async tx => {
+      const user = await tx.user.findUnique({ where: { id: userId }, select: { email: true } });
+      const membership = { userId, status: 'ACTIVE' } as const;
+      const recipient = recipientAccess(userId, user?.email);
+      const ownedWhere = { ownerId: userId };
+      const sharedWhere: Prisma.CapsuleWhereInput = {
+        ownerId: { not: userId },
+        OR: [{ members: { some: membership } },
+          { status: { in: ['SEALED', 'UNLOCKED'] }, recipients: { some: recipient } }],
+      };
+      const scopeWhere = scope === 'owned' ? ownedWhere : scope === 'shared' ? sharedWhere : { OR: [ownedWhere, sharedWhere] };
+      const where: Prisma.CapsuleWhereInput = { AND: [scopeWhere, {
+        status,
+        // Prisma uses ILIKE for contains; escape pattern characters so search stays literal.
+        title: search ? { contains: search.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' } : undefined,
+      }] };
+      const [owned, shared, invitations] = await Promise.all([
+        tx.capsule.count({ where: ownedWhere }), tx.capsule.count({ where: sharedWhere }),
+        tx.invitation.count({ where: actionableInvitations(userId, user?.email, new Date()) }),
+      ]);
+      const counts = { all: owned + shared, owned, shared, invitations };
+      const total = status || search ? await tx.capsule.count({ where }) : counts[scope];
+      const skip = (page - 1) * limit;
+      const rows = skip >= total ? [] : await tx.capsule.findMany({
+        where, orderBy: [{ [field]: direction }, { id: 'asc' }], skip, take: limit,
+        include: {
+          _count: activeMemberCount,
+          members: { where: membership, select: { id: true }, take: 1 },
+          recipients: { where: recipient, select: { id: true }, take: 1 },
+        },
+      });
+      const items = rows.flatMap(row => {
+        const role = this.authz.resolveRole(row, userId, {
+          isActiveMember: row.members.length > 0, isActiveRecipient: row.recipients.length > 0,
         });
-        return [total, rows, ownedCount] as const;
-      }, { ...transactionOptions, isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
-    const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
-    return {
-      items: rows.map(row => this.summary(row, 'OWNER')),
-      counts: { all: ownedCount, owned: ownedCount, shared: 0, invitations: 0 },
-      pagination: { page, limit, total, totalPages, hasNextPage: page < totalPages, hasPrevPage: page > 1 && totalPages > 0 },
-    };
+        return role ? [this.summary(row, role, 1 + row._count.members)] : [];
+      });
+      const totalPages = Math.ceil(total / limit);
+      return { items, counts, pagination: { page, limit, total, totalPages,
+        hasNextPage: page < totalPages, hasPrevPage: page > 1 && totalPages > 0 } };
+    }, repeatableRead);
   }
 
   async get(userId: string, capsuleId: string) {
-    const capsule = await this.db.capsule.findUnique({ where: { id: capsuleId } });
-    const role = this.authz.authorize(capsule, userId, 'view');
-    return this.detail(capsule as Capsule, role);
+    return this.db.$transaction(async tx => {
+      const capsule = await tx.capsule.findUnique({ where: { id: capsuleId }, include: { _count: activeMemberCount } });
+      const role = await this.authz.authorizeForUser(tx, capsule, userId, 'view');
+      return this.detail(capsule!, role, 1 + capsule!._count.members);
+    }, repeatableRead);
   }
 
   async rename(userId: string, capsuleId: string, title: string) {
     const capsule = await this.guarded(() => this.locks.withCapsule(capsuleId, async (tx, ctx) => {
-      this.authz.authorize(ctx.capsule, userId, 'rename');
-      return tx.capsule.update({ where: { id: capsuleId }, data: { title } });
+      await this.authz.authorizeForUser(tx, ctx.capsule, userId, 'rename');
+      return tx.capsule.update({ where: { id: capsuleId }, data: { title }, include: { _count: activeMemberCount } });
     }));
-    return this.detail(capsule, 'OWNER');
+    return this.detail(capsule, 'OWNER', 1 + capsule._count.members);
   }
 
   async deleteDraft(userId: string, capsuleId: string) {
     await this.locks.withCapsule(capsuleId, async (tx, ctx) => {
-      this.authz.authorize(ctx.capsule, userId, 'delete');
+      await this.authz.authorizeForUser(tx, ctx.capsule, userId, 'delete');
       await onDraftDeleted(tx, capsuleId);
       await tx.capsule.delete({ where: { id: capsuleId } });
     });
@@ -91,13 +115,13 @@ export class CapsulesService {
     }
   }
 
-  private summary(row: Capsule, role: CapsuleRole): CapsuleSummary {
+  private summary(row: Capsule, role: CapsuleRole, memberCount: number): CapsuleSummary {
     return { id: row.id, title: row.title, role, status: row.status, openingSummary: { kind: 'UNSET', unlockAt: null },
-      updatedAt: row.updatedAt, createdAt: row.createdAt };
+      updatedAt: row.updatedAt, createdAt: row.createdAt, memberCount };
   }
 
-  private detail(row: Capsule, role: CapsuleRole) {
-    const { updatedAt, createdAt, ...rest } = this.summary(row, role);
+  private detail(row: Capsule, role: CapsuleRole, memberCount = 1) {
+    const { updatedAt, createdAt, ...rest } = this.summary(row, role, memberCount);
     return { ...rest, scheduledSealAt: row.scheduledSealAt, sealedAt: row.sealedAt, unlockedAt: row.unlockedAt,
       createdAt, updatedAt, capabilities: this.authz.capabilities(role, row.status) };
   }

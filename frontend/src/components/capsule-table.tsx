@@ -18,7 +18,8 @@ export function CapsuleTable({ items, onDelete }: { items: CapsuleSummary[]; onD
                 <span className="capsule-initial" aria-hidden="true">{monogram(capsule.title)}</span>
                 <div className="min-w-0">
                   <Link href={capsuleHref(capsule.id)}>{capsule.title}</Link>
-                  <p>{capsule.role === 'OWNER' ? 'Personal capsule' : 'Shared story'}</p>
+                  <p>{capsule.role === 'OWNER' && capsule.memberCount === 1 ? 'Personal capsule'
+                    : 'Shared story · ' + capsule.memberCount + (capsule.memberCount === 1 ? ' member' : ' members')}</p>
                 </div>
               </div>
             </th>

@@ -15,7 +15,10 @@ function brands(bytes: Buffer) {
 }
 
 function isMpegAudio(bytes: Buffer) {
-  if (bytes.toString('latin1', 0, 3) === 'ID3') return true;
+  if (bytes.toString('latin1', 0, 3) === 'ID3') {
+    return bytes.length >= 10 && bytes[3] >= 2 && bytes[3] <= 4 && bytes[4] === 0 &&
+      (bytes[6] | bytes[7] | bytes[8] | bytes[9]) < 0x80;
+  }
   if (bytes.length < 4 || bytes[0] !== 0xff || (bytes[1] & 0xe0) !== 0xe0) return false;
   const version = (bytes[1] >> 3) & 3;
   const layer = (bytes[1] >> 1) & 3;

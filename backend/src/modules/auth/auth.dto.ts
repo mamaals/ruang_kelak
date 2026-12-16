@@ -2,10 +2,10 @@ import { Transform } from 'class-transformer';
 import { CodePointLength } from '../../common/code-point-length';
 import { IsAscii, IsEmail, IsString, Length, Matches, MaxLength } from 'class-validator';
 
-export function normalizeEmail(raw: string) { return raw.trim().toLowerCase(); }
+import { NormalizeEmail } from '../../common/email';
 
 export class LoginDto {
-  @Transform(({ value }) => typeof value === 'string' && /^[\x00-\x7f]*$/.test(value) ? normalizeEmail(value) : value)
+  @NormalizeEmail()
   @IsAscii() @IsEmail() @MaxLength(254)
   email!: string;
 

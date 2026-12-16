@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { CapsuleTable } from '@/components/capsule-table';
 import { CreateCapsuleModal } from '@/components/create-capsule-modal';
 import { DeleteDraftDialog } from '@/components/delete-draft-dialog';
+import { InvitationsPanel } from '@/components/invitations-panel';
 import { ProtectedPage } from '@/components/protected-page';
 import { WorkspaceSidebar, type WorkspaceView } from '@/components/workspace-sidebar';
 import type { User } from '@/lib/api-client';
@@ -31,10 +32,10 @@ function Workspace({ user }: { user: User }) {
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<CapsuleSummary>();
 
-  const params = new URLSearchParams({ scope: view, page: String(page), sort });
+  const params = new URLSearchParams({ scope: view === 'invitations' ? 'all' : view, page: String(page), sort });
   if (search) params.set('search', search);
   if (status) params.set('status', status);
-  const { result, retry } = useCapsuleRequest<CapsuleList>(view === 'invitations' ? null : '/capsules?' + params);
+  const { result, retry } = useCapsuleRequest<CapsuleList>(view === 'invitations' ? '/capsules?limit=1' : '/capsules?' + params);
   const data = result?.data;
   const pageOutOfRange = data && !data.items.length && data.pagination.total > 0;
   const hasFilters = Boolean(search || status);
@@ -74,7 +75,10 @@ function Workspace({ user }: { user: User }) {
           <h1>{heading}</h1>
           {view !== 'invitations' && <button className="button" onClick={() => setCreating(true)}>+ Create capsule</button>}
         </header>
-        {view === 'invitations' ? <section className="empty"><p>Invitations will appear here once sharing is introduced in Phase 4.</p></section> : <>
+        {view === 'invitations' ? <InvitationsPanel onResponded={accepted => {
+          if (accepted) { clearSearch(); setStatus(''); chooseView('shared'); }
+          retry();
+        }} /> : <>
           <div className="capsule-toolbar">
             <form className="capsule-search" onSubmit={submitSearch} role="search">
               <label className="sr-only" htmlFor="capsule-search">Search capsules</label>

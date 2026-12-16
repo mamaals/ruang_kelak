@@ -1,4 +1,4 @@
-import { normalizeEmail } from './auth.dto';
+import { normalizeEmail } from '../../common/email';
 import { createPasswordHasher, ScryptPasswordHasher } from './password-hasher';
 import { readConfig } from '../../common/config/env';
 import { randomBytes } from 'node:crypto';

@@ -40,11 +40,11 @@ it('creates a trimmed, owner-only draft with unset lifecycle and opening fields'
   const title = '😀'.repeat(120);
   const response = await api(app).post(path).set(headers).send({ title: '  ' + title + '  ' }).expect(201);
   expect(response.body.capsule).toEqual({
-    id: expect.any(String), title, role: 'OWNER', status: 'DRAFT',
+    id: expect.any(String), title, role: 'OWNER', status: 'DRAFT', memberCount: 1,
     openingSummary: { kind: 'UNSET', unlockAt: null },
     scheduledSealAt: null, sealedAt: null, unlockedAt: null,
     createdAt: expect.any(String), updatedAt: expect.any(String),
-    capabilities: { canRename: true, canDelete: true, canManageSharing: true, canEditStory: true, canManageSettings: true },
+    capabilities: { canRename: true, canDelete: true, canManageSharing: true, canEditStory: true, canManageSettings: true, canLeave: false },
   });
   expect(await db.capsule.findUniqueOrThrow({ where: { id: response.body.capsule.id } }))
     .toMatchObject({ ownerId: id, title, status: 'DRAFT' });
@@ -85,7 +85,7 @@ it('returns only discoverable capsules across scopes, statuses and literal title
     expect(response.body.items.every((item: { role: string }) => item.role === 'OWNER')).toBe(true);
     expect(response.body.items[0]).toEqual({
       id: expect.any(String), title: expect.any(String), status: expect.any(String), role: 'OWNER',
-      openingSummary: { kind: 'UNSET', unlockAt: null }, createdAt: expect.any(String), updatedAt: expect.any(String),
+      openingSummary: { kind: 'UNSET', unlockAt: null }, createdAt: expect.any(String), updatedAt: expect.any(String), memberCount: 1,
     });
   }
   const shared = await api(app).get(path).set(headers).query({ scope: 'shared', page: 2 }).expect(200);
@@ -193,7 +193,7 @@ it('lets the owner read sealed and unlocked capsules while rejecting mutations',
     const url = path + '/' + capsule.id;
     const response = await api(app).get(url).set(headers).expect(200);
     expect(response.body.capsule).toMatchObject({ status, capabilities: {
-      canRename: false, canDelete: false, canManageSettings: false, canManageSharing: false, canEditStory: false,
+      canRename: false, canDelete: false, canManageSettings: false, canManageSharing: false, canEditStory: false, canLeave: false,
     } });
     expectCode(await api(app).patch(url).set(headers).send({ title: 'Baru' }).expect(409), 409, 'CAPSULE_NOT_DRAFT');
     expectCode(await api(app).delete(url).set(headers).expect(409), 409, 'CAPSULE_NOT_DRAFT');

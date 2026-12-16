@@ -22,6 +22,7 @@ export type CapsuleSummary = {
   title: string;
   status: CapsuleStatus;
   role: keyof typeof roleLabels;
+  memberCount: number;
   openingSummary: { kind: 'UNSET' | 'TIME' | 'CONDITIONAL'; unlockAt: string | null };
   createdAt: string;
   updatedAt: string;
@@ -36,6 +37,7 @@ export type CapsuleDetail = CapsuleSummary & {
     canManageSettings: boolean;
     canManageSharing: boolean;
     canEditStory: boolean;
+    canLeave: boolean;
   };
 };
 export type CapsuleResponse = { capsule: CapsuleDetail };

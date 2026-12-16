@@ -46,7 +46,7 @@ export class BlocksService {
   async list(capsuleId: string, userId: string) {
     return this.db.$transaction(async tx => {
       const capsule = await tx.capsule.findUnique({ where: { id: capsuleId } });
-      this.authz.authorize(capsule, userId, 'readStory');
+      await this.authz.authorizeForUser(tx, capsule, userId, 'readStory');
       return { blocks: (await ordered(tx, capsuleId)).map(present) };
     }, { ...transactionOptions, isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
@@ -124,7 +124,7 @@ export class BlocksService {
   private async edit<T>(capsuleId: string, userId: string, pendingAssetId: string | undefined,
     work: (tx: Prisma.TransactionClient) => Promise<T>) {
     const outcome = await this.locks.withCapsule(capsuleId, async (tx, context) => {
-      try { this.authz.authorize(context.capsule, userId, 'editStory'); }
+      try { await this.authz.authorizeForUser(tx, context.capsule, userId, 'editStory'); }
       catch (error) {
         if (!pendingAssetId || !(error instanceof ApiError) || error.code !== 'CAPSULE_NOT_DRAFT') throw error;
         await tx.mediaAsset.updateMany({

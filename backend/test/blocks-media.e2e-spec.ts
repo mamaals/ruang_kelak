@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import { CapsuleLockService } from '../src/common/capsule-lock.service';
 import { PrismaService } from '../src/common/prisma.service';
-import { CapsuleAuthzService } from '../src/modules/capsules/capsule-authz.service';
 import { MediaCleanupService } from '../src/modules/media/media-cleanup.service';
 import { MediaStorageService } from '../src/modules/media/media-storage.service';
 import { api, authHeader, createTestApp, endpoint, fixture, loginAndGetTokens, resetDatabase, root } from './helpers/app';
@@ -209,12 +208,9 @@ it('enforces story lifecycle roles and preserves the original creator during cro
   const editor = await actor('editor@example.test');
   const recipient = await actor('recipient@example.test');
   const { id } = await draft(owner);
-  const authz = app.get(CapsuleAuthzService);
-  const base = authz.resolveRole.bind(authz);
-  jest.spyOn(authz, 'resolveRole').mockImplementation((capsule, userId) => {
-    if (capsule.id === id && userId === editor.id) return 'COLLABORATOR';
-    if (capsule.id === id && userId === recipient.id) return 'RECIPIENT';
-    return base(capsule, userId);
+  await db.capsuleMember.create({ data: { capsuleId: id, userId: editor.id } });
+  await db.capsuleRecipient.create({
+    data: { capsuleId: id, userId: recipient.id, recipientEmail: 'recipient@example.test', grantedById: owner.id },
   });
 
   const { block } = (await post(id, owner, { type: 'TEXT', textContent: 'Owner draft' }).expect(201)).body;
@@ -226,7 +222,7 @@ it('enforces story lifecycle roles and preserves the original creator during cro
   const mediaBlock = (await post(id, owner, { type: 'IMAGE', mediaAssetId: asset.id }).expect(201)).body.block;
   await story(id, recipient).expect(404);
   await read(asset.id, recipient).expect(404);
-  await post(id, recipient, { type: 'TEXT' }).expect(403);
+  await post(id, recipient, { type: 'TEXT' }).expect(404);
   const { asset: replacement } = (await upload(id, editor).expect(201)).body;
   const replaced = await patch(id, mediaBlock.id, editor, { mediaAssetId: replacement.id, caption: 'New memory' }).expect(200);
   expect(replaced.body.block).toMatchObject({ creator: { id: owner.id }, caption: 'New memory', media: { id: replacement.id } });

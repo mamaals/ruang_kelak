@@ -445,17 +445,20 @@ select { cursor: pointer; }
 }
 .story-image img, .story-video video { width: 100%; height: 100%; min-width: 0; object-fit: cover; }
 .story-video video { object-fit: contain; background: var(--cta-dark); }
-.story-video-start { justify-self: start; width: min(100%, 9rem); aspect-ratio: 16 / 9; }
+.story-video-start { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .85rem; }
+.story-video-start > .button { width: 8.25rem; max-width: 100%; min-height: 3.65rem; }
 .story-media-state { display: grid; place-content: center; gap: .4rem; padding: .55rem; text-align: center; color: var(--text-muted); font-size: .8rem; }
 .story-media-info { display: grid; min-width: 0; gap: .2rem; overflow-wrap: anywhere; }
 .story-caption { font: 500 1.1rem/1.35 var(--font-story), Georgia, serif; white-space: pre-wrap; }
 .story-filename, .story-time, .story-input-note { color: var(--text-muted); font-size: .77rem; }
 .story-media-actions { display: flex; flex-wrap: wrap; gap: .4rem .7rem; }
 .story-media-actions button { padding: .13rem 0; text-align: left; }
-.story-audio-row { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; min-width: 0; }
+.story-audio-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .35rem .65rem; min-width: 0; }
 .story-audio-row > .outline { min-height: 2.3rem; min-width: 4.3rem; }
-.story-audio-main { flex: 1 1 8rem; min-width: 0; }
-.story-waveform { width: 90px; height: 24px; }
+.story-audio-row > :is(.error, .story-media-state) { grid-column: 1 / -1; }
+.story-audio-main { display: grid; gap: .12rem; min-width: 0; }
+.story-waveforms { display: flex; align-items: center; gap: 4px; overflow: hidden; }
+.story-waveform { flex: none; display: block; }
 .story-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .story-form { display: grid; gap: .62rem; min-width: 0; }
 .story-form textarea {
@@ -477,4 +480,39 @@ select { cursor: pointer; }
   .story-block-heading p { max-width: 45%; }
   .story-block-heading { gap: .2rem .3rem; }
   .editor-outline ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .story-video-start { gap: .48rem; }
+  .story-video-start > .button { width: auto; min-height: 3rem; }
+  .story-audio-row { grid-template-columns: auto minmax(0, 1fr); }
+  .story-audio-row > .story-time { grid-column: 2; }
+  .story-waveform:not(:first-child) { display: none; }
+}
+
+.sharing-header { display: flex; align-items: start; justify-content: space-between; gap: .5rem; }
+.sharing-close { line-height: 1; font-size: 1.2rem; min-width: 1.8rem; min-height: 1.8rem; }
+.sharing-form { display: grid; gap: .52rem; min-width: 0; }
+.sharing-form label { font-weight: 550; font-size: .86rem; }
+.sharing-form input { width: 100%; min-width: 0; }
+.sharing-form .button { min-height: 2.25rem; }
+.sharing-form .outline { margin-top: 0; }
+.sharing-drawer .sharing-help, .sharing-error { margin-top: .55rem; }
+.sharing-list, .workspace-invitations { list-style: none; display: grid; padding: 0; margin: 0; }
+.sharing-list { gap: .45rem; }
+.sharing-list:empty { display: none; }
+.sharing-entry { display: flex; flex-wrap: wrap; align-items: center; gap: .18rem .5rem; }
+.sharing-entry > :first-child { flex: 1 1 8rem; min-width: 0; }
+.sharing-entry .text-action, .sharing-person-actions > .text-action { font-size: .8rem; }
+.sharing-person-actions > .outline { white-space: normal; }
+.workspace-invitations { background: var(--paper); border: 1px solid var(--divider-soft); border-radius: .5rem; }
+.workspace-invitations:empty { display: none; }
+.workspace-invitations li { display: flex; flex-wrap: wrap; gap: .65rem 1rem; align-items: center; justify-content: space-between; padding: 1rem; }
+.workspace-invitations li + li { border-top: 1px solid var(--divider-soft); }
+.workspace-invitations h2 { font-size: 1.25rem; overflow-wrap: anywhere; }
+.workspace-invitations p { color: var(--text-muted); font-size: .86rem; }
+@media (max-width: 880px) and (min-width: 768px) {
+  .editor-grid:has(.sharing-drawer) .editor-rail { grid-row: 1 / span 2; }
+  .editor-grid:has(.sharing-drawer) .editor-main { grid-column: 2; grid-row: 2; }
+  .sharing-drawer { grid-row: 1; }
+}
+@media (max-width: 767px) {
+  .sharing-drawer { grid-row: 2; }
 }

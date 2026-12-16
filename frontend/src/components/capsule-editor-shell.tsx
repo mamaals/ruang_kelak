@@ -8,12 +8,11 @@ import { StoryOutline } from './story-outline';
 import type { StoryBlock } from '@/lib/blocks';
 
 const upcomingViews = [
-  { label: 'Members', phase: 4 },
   { label: 'Settings', phase: 6 },
   { label: 'Activity history', phase: 7 },
 ];
 
-export function CapsuleEditorShell({ capsule, user, editing, busy, children, details, blocks }: {
+export function CapsuleEditorShell({ capsule, user, editing, busy, children, details, blocks, sharingOpen, onSharing, onStory }: {
   capsule: CapsuleDetail;
   user: User;
   editing: boolean;
@@ -21,6 +20,9 @@ export function CapsuleEditorShell({ capsule, user, editing, busy, children, det
   children: ReactNode;
   details: ReactNode;
   blocks: StoryBlock[];
+  sharingOpen: boolean;
+  onSharing: () => void;
+  onStory: () => void;
 }) {
   const canEdit = capsule.capabilities.canEditStory;
 
@@ -39,15 +41,21 @@ export function CapsuleEditorShell({ capsule, user, editing, busy, children, det
             {!canEdit ? 'Read-only' : busy ? 'Saving changes…' : editing ? 'Editing name' : '✓ All changes saved'}
           </span>
           <span className="avatar" aria-label={user.name}>{monogram(user.name, 'U')}</span>
-          <button className="outline" disabled title="Sharing arrives in Phase 4">Invite people</button>
-          <button className="button" disabled title="Sealing arrives in Phase 6">Seal capsule</button>
+          {capsule.capabilities.canManageSharing &&
+            <button className="outline" type="button" aria-controls="sharing-members" aria-expanded={sharingOpen}
+              onClick={onSharing}>Invite people</button>}
+          {capsule.capabilities.canManageSettings &&
+            <button className="button" disabled title="Sealing arrives in Phase 6">Seal capsule</button>}
         </div>
       </header>
       <div className="editor-grid">
         <aside className="editor-rail">
           <nav aria-label="In this capsule">
             <h2 className="eyebrow">In this capsule</h2>
-            <Link className="sidebar-view" href="#capsule-story" aria-current="location">Story</Link>
+            <Link className="sidebar-view" href="#capsule-story" aria-current={sharingOpen ? undefined : 'location'} onClick={onStory}>Story</Link>
+            {capsule.role !== 'RECIPIENT' && <button id="editor-members" type="button" className="sidebar-view"
+              aria-current={sharingOpen ? 'location' : undefined} aria-controls="sharing-members" aria-expanded={sharingOpen}
+              onClick={onSharing}>Members</button>}
             {upcomingViews.map(({ label, phase }) => (
               <button type="button" key={label} className="sidebar-view" disabled title={'Coming in Phase ' + phase}>
                 <span>{label}</span><small>Phase {phase}</small>

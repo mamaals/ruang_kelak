@@ -35,9 +35,11 @@ export function StoryBlockCard({ block, total, editable, busy, menuOpen, field, 
   const media = block.media;
   const choose = (action: () => void) => { onMenu(false); action(); };
 
+  const audio = media?.mediaType === 'AUDIO';
   const mediaInfo = media && <div className="story-media-info">
-    {block.caption && <p className="story-caption">{block.caption}</p>}
-    <p className="story-filename">{media.originalFilename} · {mediaSize(media.sizeBytes)}</p>
+    {!audio && block.caption && <p className="story-caption">{block.caption}</p>}
+    <p className="story-filename">{audio && block.caption ? block.caption + ' · ' : ''}
+      {media.originalFilename} · {mediaSize(media.sizeBytes)}</p>
     {editable && <div className="story-media-actions">
       <button type="button" className="text-action" disabled={busy} onClick={() => onEdit('caption')}>Edit caption</button>
       <button type="button" className="text-action" disabled={busy} onClick={onReplace}>
@@ -87,9 +89,7 @@ export function StoryBlockCard({ block, total, editable, busy, menuOpen, field, 
         <StoryImage key={media.id} asset={media} caption={block.caption} />{mediaInfo}
       </div>}
       {media?.mediaType === 'AUDIO' && <StoryAudio key={media.id} asset={media}>{mediaInfo}</StoryAudio>}
-      {media?.mediaType === 'VIDEO' && <div className="story-media-row">
-        <StoryVideo key={media.id} asset={media} />{mediaInfo}
-      </div>}
+      {media?.mediaType === 'VIDEO' && <StoryVideo key={media.id} asset={media}>{mediaInfo}</StoryVideo>}
       {field && <BlockEditor key={field} label={field === 'textContent' ? 'Story text' : 'Caption'}
         initial={block[field] ?? ''} limit={field === 'textContent' ? 50_000 : 500} busy={busy}
         onSave={onSave} onCancel={onCancel} />}

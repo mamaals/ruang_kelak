@@ -11,7 +11,10 @@ it('reads only profile fields and rejects an absent user', async () => {
 });
 it('maps Prisma unique and check failures but preserves unknown errors', async () => {
   const create = jest.fn();
-  const users = new UsersService({ user: { create } } as unknown as PrismaService);
+  const tx = { user: { create }, $executeRaw: jest.fn() };
+  const users = new UsersService({
+    $transaction: (work: (client: typeof tx) => Promise<unknown>) => work(tx),
+  } as unknown as PrismaService);
   const add = () => users.create('A', 'a@example.com', 'hash');
   create.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('duplicate', { code: 'P2002', clientVersion: '6' }));
   await expect(add()).rejects.toMatchObject({ code: 'EMAIL_ALREADY_EXISTS' });

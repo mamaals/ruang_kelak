@@ -25,6 +25,11 @@ import { CapsulesController } from './modules/capsules/capsules.controller';
 import { CapsulesService } from './modules/capsules/capsules.service';
 import { HealthController } from './modules/health/health.controller';
 import { HealthService } from './modules/health/health.service';
+import { InvitationNotificationSeam } from './modules/sharing/invitation-notification.seam';
+import { MembershipEventsService } from './modules/sharing/membership-events.service';
+import { SharingThrottleGuard } from './modules/sharing/sharing-throttle.guard';
+import { InvitationsController, SharingController } from './modules/sharing/sharing.controller';
+import { SharingService } from './modules/sharing/sharing.service';
 import { UsersController } from './modules/users/users.controller';
 import { UsersService } from './modules/users/users.service';
 
@@ -44,9 +49,11 @@ import { UsersService } from './modules/users/users.service';
         '*.password', '*.passwordHash', '*.confirmPassword', '*.accessToken', '*.refreshToken', '*.token', '*.tokenHash', '*.secret'], remove: true },
     } }),
   ],
-  controllers: [AuthController, CapsulesController, HealthController, UsersController, BlocksController, MediaController],
+  controllers: [AuthController, CapsulesController, HealthController, UsersController, BlocksController, MediaController,
+    SharingController, InvitationsController],
   providers: [PrismaService, UsersService, HealthService, AuthService, LoginFailures, CsrfGuard, JwtAuthGuard,
-    CapsuleLockService, CapsuleAuthzService, CapsulesService, BlocksService,
+    CapsuleLockService, CapsuleAuthzService, CapsulesService, BlocksService, SharingService,
+    InvitationNotificationSeam, MembershipEventsService, SharingThrottleGuard,
     MediaStorageService, MediaService, MediaCleanupService, DraftEditorUploadGuard, StagedUploadCleanup,
     { provide: CONFIG, useFactory: () => readConfig() },
     { provide: PasswordHasher, useFactory: createPasswordHasher },

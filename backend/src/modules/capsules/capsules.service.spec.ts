@@ -5,14 +5,17 @@ import { ListCapsulesQuery } from './capsules.dto';
 import * as capsules from './capsules.service';
 
 const now = new Date('2026-01-02T03:04:05Z');
-const row = { id: 'c1', ownerId: 'u1', title: 'Judul', status: 'DRAFT' as const, scheduledSealAt: null, sealedAt: null,
+const row = { _count: { members: 0 }, members: [], recipients: [], id: 'c1', ownerId: 'u1', title: 'Judul', status: 'DRAFT' as const, scheduledSealAt: null, sealedAt: null,
   unlockedAt: null, lastSealError: null, createdAt: now, updatedAt: now };
 const locked: LockedCapsule = { id: 'c1', ownerId: 'u1', status: 'DRAFT', scheduledSealAt: null, sealedAt: null, unlockedAt: null };
 
 function fixture(capsule: LockedCapsule | null = locked) {
   const model = { create: jest.fn().mockResolvedValue(row), count: jest.fn().mockResolvedValue(25), findMany: jest.fn().mockResolvedValue([row]),
     findUnique: jest.fn().mockResolvedValue(row), update: jest.fn().mockResolvedValue({ ...row, title: 'Baru' }), delete: jest.fn() };
-  const tx = { capsule: model, mediaAsset: { updateMany: jest.fn() } };
+  const tx = { capsule: model, mediaAsset: { updateMany: jest.fn() },
+    user: { findUnique: jest.fn().mockResolvedValue({ email: 'reader@example.test' }) },
+    capsuleMember: { findUnique: jest.fn().mockResolvedValue(null) },
+    invitation: { count: jest.fn().mockResolvedValue(0) } };
   const locks = { withCapsule: jest.fn(async (_id: string, work: (t: unknown, c: unknown) => Promise<unknown>) =>
     work(tx, { capsule, afterCommit: jest.fn() })) };
   const db = { capsule: model, $transaction: async (work: (client: typeof tx) => Promise<unknown>) => work(tx) };
@@ -46,12 +49,15 @@ describe('CapsulesService', () => {
 
   it('lists owned capsules with filters, tie-break order and pagination metadata', async () => {
     const { service, model } = fixture();
-    model.count.mockResolvedValueOnce(25).mockResolvedValueOnce(30);
+    model.count.mockResolvedValueOnce(30).mockResolvedValueOnce(0).mockResolvedValueOnce(25);
     const result = await service.list('u1', query({ status: 'SEALED', search: 'ju', sort: 'title:desc', page: 2, limit: 10 }));
     expect(result.counts).toEqual({ all: 30, owned: 30, shared: 0, invitations: 0 });
-    expect(model.count).toHaveBeenNthCalledWith(2, { where: { ownerId: 'u1' } });
-    expect(model.findMany).toHaveBeenCalledWith({ where: { ownerId: 'u1', status: 'SEALED', title: { contains: 'ju', mode: 'insensitive' } },
-      orderBy: [{ title: 'desc' }, { id: 'asc' }], skip: 10, take: 10 });
+    expect(model.count).toHaveBeenNthCalledWith(1, { where: { ownerId: 'u1' } });
+    expect(model.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { AND: [{ OR: [{ ownerId: 'u1' }, expect.any(Object)] },
+        { status: 'SEALED', title: { contains: 'ju', mode: 'insensitive' } }] },
+      orderBy: [{ title: 'desc' }, { id: 'asc' }], skip: 10, take: 10,
+    }));
     expect(result.pagination).toEqual({ page: 2, limit: 10, total: 25, totalPages: 3, hasNextPage: true, hasPrevPage: true });
     expect(result.items[0]).toMatchObject({ id: 'c1', role: 'OWNER' });
   });
@@ -61,18 +67,19 @@ describe('CapsulesService', () => {
     model.count.mockResolvedValue(0);
     model.findMany.mockResolvedValue([]);
     expect((await service.list('u1', query())).pagination).toEqual({ page: 1, limit: 12, total: 0, totalPages: 0, hasNextPage: false, hasPrevPage: false });
-    model.count.mockResolvedValue(5);
+    model.count.mockResolvedValueOnce(5).mockResolvedValueOnce(0);
     expect((await service.list('u1', query({ page: 4 }))).pagination).toMatchObject({ totalPages: 1, hasNextPage: false, hasPrevPage: true });
   });
 
-  it('counts owned capsules for the shared view without fetching shared rows', async () => {
+  it('counts owned capsules for the shared view and skips the empty page query', async () => {
     const { service, model } = fixture();
+    model.count.mockResolvedValueOnce(25).mockResolvedValueOnce(0);
     const result = await service.list('u1', query({ scope: 'shared' }));
     expect(result).toEqual({
       items: [], counts: { all: 25, owned: 25, shared: 0, invitations: 0 },
       pagination: { page: 1, limit: 12, total: 0, totalPages: 0, hasNextPage: false, hasPrevPage: false },
     });
-    expect(model.count).toHaveBeenCalledTimes(1);
+    expect(model.count).toHaveBeenCalledTimes(2);
     expect(model.count).toHaveBeenCalledWith({ where: { ownerId: 'u1' } });
     expect(model.findMany).not.toHaveBeenCalled();
   });
@@ -88,7 +95,7 @@ describe('CapsulesService', () => {
     const { service, model, locks } = fixture();
     expect((await service.rename('u1', 'c1', 'Baru')).title).toBe('Baru');
     expect(locks.withCapsule).toHaveBeenCalledWith('c1', expect.any(Function));
-    expect(model.update).toHaveBeenCalledWith({ where: { id: 'c1' }, data: { title: 'Baru' } });
+    expect(model.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'c1' }, data: { title: 'Baru' } }));
     const sealed = fixture({ ...locked, status: 'SEALED' });
     await expect(sealed.service.rename('u1', 'c1', 'Baru')).rejects.toMatchObject({ code: 'CAPSULE_NOT_DRAFT' });
     expect(sealed.model.update).not.toHaveBeenCalled();

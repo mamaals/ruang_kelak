@@ -1,16 +1,20 @@
-import type { User } from '@/lib/api-client';
-import { formatCapsuleDate, monogram, openingLabel, type CapsuleDetail } from '@/lib/capsules';
+import { formatCapsuleDate, openingLabel, type CapsuleDetail } from '@/lib/capsules';
+import type { People, Recipient } from '@/lib/sharing';
+import { SharingPerson } from './sharing-members-drawer';
 
-export function CapsuleDetailsPanel({ capsule, user, onDelete, busy }: {
+export function CapsuleDetailsPanel({ capsule, userId, people, recipients, onSharing, onDelete, busy }: {
   capsule: CapsuleDetail;
-  user: User;
+  userId: string;
+  people?: People;
+  recipients?: Recipient[];
+  onSharing: () => void;
   onDelete: () => void;
   busy: boolean;
 }) {
   return (
     <aside className="editor-details" aria-labelledby="capsule-details-title">
       <h2 id="capsule-details-title">Capsule details</h2>
-      <p>Manage your capsule without leaving the story.</p>
+      <p>{capsule.role === 'OWNER' ? 'Manage your capsule without leaving the story.' : 'View the capsule schedule and access.'}</p>
       <section>
         <h3 className="eyebrow">Schedule</h3>
         <dl>
@@ -23,22 +27,26 @@ export function CapsuleDetailsPanel({ capsule, user, onDelete, busy }: {
             <dd>{capsule.openingSummary.kind === 'UNSET' ? 'Not configured' : openingLabel(capsule.openingSummary)}</dd>
           </div>
         </dl>
-        <button type="button" className="outline" disabled title="Coming in Phase 6">Configure schedule</button>
+        {capsule.capabilities.canManageSettings &&
+          <button type="button" className="outline" disabled title="Coming in Phase 6">Configure schedule</button>}
       </section>
-      <section>
-        <h3 className="eyebrow">People · 1</h3>
-        <div className="details-person">
-          <span className="avatar" aria-hidden="true">{monogram(user.name, 'U')}</span>
-          <div className="min-w-0"><strong>{user.name} (you)</strong><p>Owner</p></div>
-          <span className="capsule-badge" data-status="UNLOCKED" title="Your current session">Online</span>
-        </div>
-        <button type="button" className="outline" disabled title="Coming in Phase 4">Manage sharing</button>
-      </section>
-      <section>
+      {capsule.role !== 'RECIPIENT' && <section>
+        <h3 className="eyebrow">People · {capsule.memberCount}</h3>
+        {people && <ul className="sharing-list">
+          <li className="details-person"><SharingPerson name={people.owner.name} role="OWNER" current={userId === people.owner.id} /></li>
+          {people.members.map(member => <li key={member.id} className="details-person">
+            <SharingPerson name={member.name} role={member.role} current={userId === member.userId} />
+          </li>)}
+        </ul>}
+        <button type="button" className="outline" aria-controls="sharing-members" aria-expanded={false} onClick={onSharing}>
+          {capsule.role === 'OWNER' ? 'Manage sharing' : 'View members'}
+        </button>
+      </section>}
+      {capsule.role === 'OWNER' && <section>
         <h3 className="eyebrow">Recipients</h3>
-        <p className="details-value">None designated</p>
+        {recipients && <p className="details-value">{recipients.length ? recipients.length + ' designated' : 'None designated'}</p>}
         <p>Recipients can receive the capsule and read it once it opens.</p>
-      </section>
+      </section>}
       {capsule.capabilities.canDelete && <section>
         <button type="button" className="outline danger-action" disabled={busy} onClick={onDelete}>Delete draft</button>
       </section>}

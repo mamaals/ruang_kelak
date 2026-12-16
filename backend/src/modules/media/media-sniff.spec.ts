@@ -18,7 +18,10 @@ it('detects the permitted image and audio formats from bytes', () => {
   expect(sniffMedia(Buffer.from('RIFF0000WEBP'), 'IMAGE')).toBe('image/webp');
   expect(sniffMedia(Buffer.from('RIFF0000WAVE'), 'AUDIO')).toBe('audio/wav');
   expect(sniffMedia(Buffer.from('OggS'), 'AUDIO')).toBe('audio/ogg');
-  expect(sniffMedia(Buffer.from('ID3'), 'AUDIO')).toBe('audio/mpeg');
+  expect(sniffMedia(Buffer.from('49443304000000000000', 'hex'), 'AUDIO')).toBe('audio/mpeg');
+  expect(sniffMedia(Buffer.from('49443304000080000000', 'hex'), 'AUDIO')).toBeUndefined();
+  expect(sniffMedia(Buffer.from('ID3 fake text'), 'AUDIO')).toBeUndefined();
+  expect(sniffMedia(Buffer.from('ID3'), 'AUDIO')).toBeUndefined();
   expect(sniffMedia(Buffer.from('fffb9064', 'hex'), 'AUDIO')).toBe('audio/mpeg');
   expect(sniffMedia(ftyp('M4A ', 'M4A '), 'AUDIO')).toBe('audio/mp4');
   expect(sniffMedia(webm, 'AUDIO')).toBe('audio/webm');

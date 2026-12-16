@@ -61,7 +61,7 @@ export class MediaService {
     let result;
     try {
       result = await this.locks.withCapsule(capsuleId, async (tx, context) => {
-        try { this.authz.authorize(context.capsule, userId, 'editStory'); }
+        try { await this.authz.authorizeForUser(tx, context.capsule, userId, 'editStory'); }
         catch (error) {
           if (!(error instanceof ApiError) || error.code !== 'CAPSULE_NOT_DRAFT') throw error;
           await tx.mediaAsset.create({ data: { ...values, status: 'ORPHANED', orphanedAt: new Date() } });
@@ -95,11 +95,19 @@ export class MediaService {
       if (!found || found.status === 'ORPHANED' || found.status === 'DELETED') throw notFound();
       if (found.status === 'UPLOADED') {
         if (found.uploaderId !== userId || found.capsule?.status !== 'DRAFT') throw notFound();
-        this.authz.authorize(found.capsule, userId, 'editStory');
+        try { await this.authz.authorizeForUser(tx, found.capsule, userId, 'editStory'); }
+        catch (error) {
+          if (error instanceof ApiError && error.code === 'NOT_FOUND') throw notFound();
+          throw error;
+        }
       } else {
         const capsule = found.memoryBlock?.capsule;
         if (!capsule || capsule.id !== found.capsuleId) throw notFound();
-        this.authz.authorize(capsule, userId, 'readStory');
+        try { await this.authz.authorizeForUser(tx, capsule, userId, 'readStory'); }
+        catch (error) {
+          if (error instanceof ApiError && error.code === 'NOT_FOUND') throw notFound();
+          throw error;
+        }
       }
       return found;
     }, { ...transactionOptions, isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });

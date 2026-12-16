@@ -13,5 +13,7 @@ export const throttle = {
   register: route('THROTTLE_REGISTER', 900000, 5),
   refresh: route('THROTTLE_REFRESH', 60000, 20),
   logout: route('THROTTLE_LOGOUT', 60000, 20),
+  invite: route('THROTTLE_INVITE', 900000, 10),
+  inviteRespond: route('THROTTLE_INVITE_RESPOND', 900000, 15),
   failed: { ttl: positive(process.env, 'LOGIN_FAIL_WINDOW_MS', 900000), limit: limit('LOGIN_FAIL_LIMIT', 10) },
 };

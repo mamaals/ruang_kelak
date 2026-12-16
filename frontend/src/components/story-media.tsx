@@ -68,7 +68,10 @@ export function StoryAudio({ asset, children }: { asset: StoryMedia; children: R
         {playing ? 'Pause' : requested && !media.src && !media.failed ? 'Loading…' : 'Play'}
       </button>
       <div className="story-audio-main">
-        <Image src="/icons/story-waveform.svg" alt="" width={90} height={24} unoptimized className="story-waveform" />
+        <div className="story-waveforms" aria-hidden="true">
+          {[0, 1, 2].map(segment => <Image key={segment} src="/icons/story-waveform.svg" alt=""
+            width={90} height={24} unoptimized className="story-waveform" />)}
+        </div>
         {children}
       </div>
       <span className="story-time">{clockTime(position)} / {clockTime(duration)}</span>
@@ -83,18 +86,20 @@ export function StoryAudio({ asset, children }: { asset: StoryMedia; children: R
   );
 }
 
-export function StoryVideo({ asset }: { asset: StoryMedia }) {
+export function StoryVideo({ asset, children }: { asset: StoryMedia; children: React.ReactNode }) {
   const [requested, setRequested] = useState(false);
   const [playbackFailed, setPlaybackFailed] = useState(false);
   const media = useAuthenticatedMedia(requested ? asset.url : null);
 
-  if (!requested) return <button type="button" className="button story-video-start" onClick={() => setRequested(true)}>Play video</button>;
   return (
-    <div className="story-video">
-      {media.failed || playbackFailed ? <Unavailable retry={() => { setPlaybackFailed(false); media.retry(); }} />
-        : media.src ? <video controls autoPlay playsInline preload="metadata" aria-label="Story video" src={media.src}
-          onError={() => setPlaybackFailed(true)} />
-        : <p className="story-media-state" role="status">Loading video…</p>}
+    <div className={requested ? 'story-media-row' : 'story-video-start'}>
+      {requested ? <div className="story-video">
+        {media.failed || playbackFailed ? <Unavailable retry={() => { setPlaybackFailed(false); media.retry(); }} />
+          : media.src ? <video controls autoPlay playsInline preload="metadata" aria-label="Story video" src={media.src}
+            onError={() => setPlaybackFailed(true)} />
+          : <p className="story-media-state" role="status">Loading video…</p>}
+      </div> : <button type="button" className="button" onClick={() => setRequested(true)}>Play video</button>}
+      {children}
     </div>
   );
 }

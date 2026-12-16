@@ -34,6 +34,8 @@ export function readConfig(env = process.env) {
   const mediaDir = env.MEDIA_STORAGE_DIR ?? '../storage/private';
   if (!mediaDir.trim() || mediaDir.includes('\0')) throw new Error('Invalid MEDIA_STORAGE_DIR');
   return {
+    invitationMs: positive(env, 'INVITATION_TTL_DAYS', 7) * 86400000,
+    inviteDailyCapsuleLimit: positive(env, 'INVITE_DAILY_CAPSULE_LIMIT', 30),
     mediaStorageDir: resolve(mediaDir), mediaOrphanGraceHours: positive(env, 'MEDIA_ORPHAN_GRACE_HOURS', 24),
     accessSecret, pepper, origins, cookieName, port: positive(env, 'PORT', 4000),
     cookie: { path: '/api/v1/auth', httpOnly: true, sameSite, secure } as const,

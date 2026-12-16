@@ -29,7 +29,7 @@ export class DraftEditorUploadGuard implements CanActivate {
     const capsule = await this.db.capsule.findUnique({
       where: { id: capsuleId }, select: { id: true, ownerId: true, status: true },
     });
-    this.authz.authorize(capsule, req.userId, 'editStory');
+    await this.authz.authorizeForUser(this.db, capsule, req.userId, 'editStory');
     req.stagingPath = await this.storage.createStagingPath();
     return true;
   }
