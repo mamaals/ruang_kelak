@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { ActivityHistoryDrawer } from '@/components/activity-history-drawer';
+import { OpeningRitual } from '@/components/opening-ritual';
 import { CapsuleDetailsPanel } from '@/components/capsule-details-panel';
 import { CapsuleEditorShell } from '@/components/capsule-editor-shell';
 import { CapsuleNameForm } from '@/components/capsule-name-form';
@@ -17,6 +19,7 @@ import { storyErrorMessage, type StoryBlock, type StoryResponse } from '@/lib/bl
 import { ApiError, type User } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { capsuleErrorMessage, capsuleHref, statusLabels, type CapsuleDetail, type CapsuleResponse } from '@/lib/capsules';
+import { hasSeenOpeningRitual, markOpeningRitualSeen } from '@/lib/opening-ritual';
 import type { Settings } from '@/lib/lifecycle';
 import type { OutgoingInvitation, People, Recipient } from '@/lib/sharing';
 import { useCapsuleRequest } from '@/lib/use-capsule-request';
@@ -36,12 +39,15 @@ function Capsule({ user, id }: { user: User; id: string }) {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [panel, setPanel] = useState<'details' | 'sharing' | 'settings'>('details');
+  const [panel, setPanel] = useState<'details' | 'sharing' | 'settings' | 'activity'>('details');
+  const [activityRevision, setActivityRevision] = useState(0);
+  const [openingSeen, setOpeningSeen] = useState(() => hasSeenOpeningRitual(user.id, id));
   const [sealOpen, setSealOpen] = useState(false);
   const lifecycleRequest = useRef<AbortController | null>(null);
   const panelTrigger = useRef<HTMLElement | null>(null);
   const sharingOpen = panel === 'sharing';
   const settingsOpen = panel === 'settings';
+  const activityOpen = panel === 'activity';
   useEffect(() => () => lifecycleRequest.current?.abort(), []);
   const [textSaving, setTextSaving] = useState(false);
   const [accessMessage, setAccessMessage] = useState('');
@@ -55,7 +61,7 @@ function Capsule({ user, id }: { user: User; id: string }) {
     ? { ...loadedCapsule, memberCount: 1 + people.result.data.members.length }
     : loadedCapsule;
 
-  function openPanel(next: 'sharing' | 'settings') {
+  function openPanel(next: 'sharing' | 'settings' | 'activity') {
     if (panel !== next && document.activeElement instanceof HTMLElement) panelTrigger.current = document.activeElement;
     setPanel(next);
   }
@@ -64,7 +70,7 @@ function Capsule({ user, id }: { user: User; id: string }) {
     setPanel('details');
     requestAnimationFrame(() => {
       const trigger = panelTrigger.current;
-      const fallback = document.getElementById(panel === 'sharing' ? 'editor-members' : 'editor-settings');
+      const fallback = document.getElementById(panel === 'sharing' ? 'editor-members' : panel === 'activity' ? 'editor-activity' : 'editor-settings');
       (trigger?.isConnected ? trigger : fallback)?.focus();
     });
   }
@@ -74,7 +80,8 @@ function Capsule({ user, id }: { user: User; id: string }) {
     recipients.retry();
     invitations.retry();
   }
-  const canReadStory = !accessMessage && (capsule?.status === 'UNLOCKED' || (capsule?.status === 'DRAFT' && capsule.role !== 'RECIPIENT'));
+  const needsOpening = capsule?.status === 'UNLOCKED' && !openingSeen;
+  const canReadStory = !accessMessage && !needsOpening && (capsule?.status === 'UNLOCKED' || (capsule?.status === 'DRAFT' && capsule.role !== 'RECIPIENT'));
   const { result: story, retry: retryStory } = useCapsuleRequest<StoryResponse>(canReadStory ? path + '/blocks' : null);
   const [storyChanges, setStoryChanges] = useState<StoryBlock[]>();
   const progress = useCapsuleRequest<Settings>(capsule?.status === 'SEALED' && !accessMessage ? path + '/settings' : null);
@@ -87,17 +94,19 @@ function Capsule({ user, id }: { user: User; id: string }) {
 
   async function reconcile(signal: AbortSignal) {
     const { capsule: next } = await apiFetch<CapsuleResponse>(path, { signal });
-    const nextStory = next.status === 'SEALED' ? null : await apiFetch<StoryResponse>(path + '/blocks', { signal });
+    const nextStory = next.status === 'SEALED' || (next.status === 'UNLOCKED' && !hasSeenOpeningRitual(user.id, id))
+      ? null : await apiFetch<StoryResponse>(path + '/blocks', { signal });
     if (signal.aborted) return;
     setUpdated(next);
-    setStoryChanges(nextStory?.blocks ?? []);
+    setStoryChanges(nextStory?.blocks);
+    setActivityRevision(value => value + 1);
     if (next.status === 'SEALED') progress.retry();
   }
 
   function refreshLifecycle(status?: 'SEALED' | 'UNLOCKED') {
     if (status) {
       setEditing(false);
-      setPanel('details');
+      setPanel(current => current === 'activity' ? current : 'details');
       setSealOpen(false);
       setStoryChanges(undefined);
       setUpdated(current => {
@@ -105,7 +114,7 @@ function Capsule({ user, id }: { user: User; id: string }) {
         if (!previous || previous.status === 'UNLOCKED') return previous;
         return { ...previous, status,
           capabilities: { canRename: false, canDelete: false, canManageSettings: false, canManageSharing: false,
-            canEditStory: false, canLeave: false } };
+            canEditStory: false, canLeave: false, canViewActivity: status === 'UNLOCKED' || previous.role !== 'RECIPIENT' } };
       });
       if (status === 'UNLOCKED') retryStory();
     }
@@ -121,8 +130,15 @@ function Capsule({ user, id }: { user: User; id: string }) {
     });
   }
 
+  function openStory() {
+    markOpeningRitualSeen(user.id, id);
+    setOpeningSeen(true);
+    requestAnimationFrame(() => document.getElementById('capsule-story-title')?.focus());
+  }
+
   const realtime = useCapsuleRealtime(capsule && !accessMessage ? id : null, {
     onBlocks: changeBlocks,
+    onActivity: () => setActivityRevision(value => value + 1),
     onLifecycle: refreshLifecycle,
     onRename: (title, updatedAt) => setUpdated(current => current ? { ...current, title, updatedAt } : current),
     onAccessLost: message => {
@@ -144,7 +160,10 @@ function Capsule({ user, id }: { user: User; id: string }) {
     setBusy(true);
     try {
       const response = await apiFetch<CapsuleResponse>(path, { method: 'PATCH', body: JSON.stringify({ title }) });
-      if (realtime.shouldApplyLocal()) setUpdated(response.capsule);
+      if (realtime.shouldApplyLocal()) {
+        setUpdated(response.capsule);
+        setActivityRevision(value => value + 1);
+      }
       setEditing(false);
     } finally { setBusy(false); }
   }
@@ -176,7 +195,10 @@ function Capsule({ user, id }: { user: User; id: string }) {
         onlineUsers={realtime.onlineUsers} connected={realtime.connected}
         sharingOpen={sharingOpen} onSharing={() => openPanel('sharing')} onStory={() => setPanel('details')}
         settingsOpen={settingsOpen} onSettings={() => openPanel('settings')} onSeal={() => setSealOpen(true)}
-        details={settingsOpen && capsule.capabilities.canManageSettings
+        activityOpen={activityOpen} onActivity={() => openPanel('activity')}
+        details={activityOpen && capsule.capabilities.canViewActivity
+          ? <ActivityHistoryDrawer path={path} revision={activityRevision} onClose={closePanel} />
+          : settingsOpen && capsule.capabilities.canManageSettings
           ? <ScheduleSettingsDrawer path={path} onClose={closePanel} onSaved={() => refreshLifecycle()} />
           : sharingOpen && canSeeMembers ? <SharingMembersDrawer path={path} capsule={capsule} user={user}
           onlineUserIds={onlineUserIds} people={people.result?.data} invitations={invitations.result?.data?.invitations} recipients={recipients.result?.data?.recipients}
@@ -184,8 +206,9 @@ function Capsule({ user, id }: { user: User; id: string }) {
           onClose={closePanel} onChange={refreshSharing} onLeave={() => router.replace('/workspace')} />
           : <CapsuleDetailsPanel capsule={capsule} userId={user.id} onlineUserIds={onlineUserIds} people={people.result?.data} recipients={recipients.result?.data?.recipients}
             busy={busy || textSaving} onSharing={() => openPanel('sharing')} onSettings={() => openPanel('settings')} onDelete={() => setConfirming(true)} />}>
+        {needsOpening ? <OpeningRitual title={capsule.title} unlockedAt={capsule.unlockedAt} onOpen={openStory} /> : <>
         <header className="story-heading">
-          <h1>{capsule.title}</h1>
+          <h1 id="capsule-story-title" tabIndex={-1}>{capsule.title}</h1>
           {capsule.capabilities.canRename && !editing && <button className="outline" onClick={() => setEditing(true)}>Rename</button>}
         </header>
         {capsule.capabilities.canManageSettings && capsule.lastSealError && <div className="schedule-warning" role="alert">
@@ -210,6 +233,7 @@ function Capsule({ user, id }: { user: User; id: string }) {
         </section> : storyChanges === undefined && !story?.data ? <p className="empty" role="status">Loading story…</p>
           : <StoryEditor capsulePath={path} editable={capsule.capabilities.canEditStory} blocks={blocks} onBlocks={changeBlocks}
             realtime={realtime} textSaving={textSaving} onTextSaving={setTextSaving} />}
+        </>}
       </CapsuleEditorShell>
       {sealOpen && capsule.capabilities.canManageSettings && <SealCapsuleDialog path={path} onClose={() => setSealOpen(false)}
         onSettings={() => { setSealOpen(false); openPanel('settings'); }} onSealed={refreshLifecycle} />}

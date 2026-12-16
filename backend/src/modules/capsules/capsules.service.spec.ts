@@ -8,12 +8,12 @@ import * as capsules from './capsules.service';
 const now = new Date('2026-01-02T03:04:05Z');
 const row = { _count: { members: 0 }, members: [], recipients: [], id: 'c1', ownerId: 'u1', title: 'Judul', status: 'DRAFT' as const, scheduledSealAt: null, sealedAt: null,
   unlockedAt: null, lastSealError: null, createdAt: now, updatedAt: now };
-const locked: LockedCapsule = { id: 'c1', ownerId: 'u1', status: 'DRAFT', scheduledSealAt: null, sealedAt: null, unlockedAt: null, lastSealError: null };
+const locked: LockedCapsule = { id: 'c1', ownerId: 'u1', title: 'Judul', status: 'DRAFT', scheduledSealAt: null, sealedAt: null, unlockedAt: null, lastSealError: null };
 
 function fixture(capsule: LockedCapsule | null = locked) {
   const model = { create: jest.fn().mockResolvedValue(row), count: jest.fn().mockResolvedValue(25), findMany: jest.fn().mockResolvedValue([row]),
     findUnique: jest.fn().mockResolvedValue(row), update: jest.fn().mockResolvedValue({ ...row, title: 'Baru' }), delete: jest.fn().mockResolvedValue(row) };
-  const tx = { $queryRaw: jest.fn(), capsule: model, mediaAsset: { updateMany: jest.fn() },
+  const tx = { $queryRaw: jest.fn(), activityLog: { create: jest.fn() }, capsule: model, mediaAsset: { updateMany: jest.fn() },
     user: { findUnique: jest.fn().mockResolvedValue({ email: 'reader@example.test' }) },
     capsuleMember: { findUnique: jest.fn().mockResolvedValue(null) },
     invitation: { count: jest.fn().mockResolvedValue(0) } };

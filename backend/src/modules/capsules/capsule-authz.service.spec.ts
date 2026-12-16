@@ -44,7 +44,7 @@ describe('CapsuleAuthzService', () => {
 
   it('projects draft capabilities from the effective role', () => {
     const owner = (value: boolean) => ({ canRename: value, canDelete: value, canManageSettings: value,
-      canManageSharing: value, canEditStory: value, canLeave: false });
+      canManageSharing: value, canEditStory: value, canLeave: false, canViewActivity: true });
     expect(authz.capabilities('OWNER', 'DRAFT')).toEqual(owner(true));
     expect(authz.capabilities('OWNER', 'SEALED')).toEqual(owner(false));
     expect(authz.capabilities('OWNER', 'UNLOCKED')).toEqual(owner(false));

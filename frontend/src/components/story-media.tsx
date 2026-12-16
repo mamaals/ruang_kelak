@@ -44,7 +44,7 @@ function clockTime(seconds: number) {
   return Math.floor(safe / 60) + ':' + String(safe % 60).padStart(2, '0');
 }
 
-export function StoryAudio({ asset, children }: { asset: StoryMedia; children: React.ReactNode }) {
+export function StoryAudio({ asset, children, readOnly }: { asset: StoryMedia; children: React.ReactNode; readOnly: boolean }) {
   const [requested, setRequested] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [position, setPosition] = useState(0);
@@ -64,9 +64,9 @@ export function StoryAudio({ asset, children }: { asset: StoryMedia; children: R
 
   return (
     <div className="story-audio-row">
-      <button type="button" className="outline" onClick={toggle} disabled={requested && !media.src}>
+      {(!readOnly || !media.src) && <button type="button" className="outline" onClick={toggle} disabled={requested && !media.src}>
         {playing ? 'Pause' : requested && !media.src && !media.failed ? 'Loading…' : 'Play'}
-      </button>
+      </button>}
       <div className="story-audio-main">
         <div className="story-waveforms" aria-hidden="true">
           {[0, 1, 2].map(segment => <Image key={segment} src="/icons/story-waveform.svg" alt=""
@@ -74,10 +74,10 @@ export function StoryAudio({ asset, children }: { asset: StoryMedia; children: R
         </div>
         {children}
       </div>
-      <span className="story-time">{clockTime(position)} / {clockTime(duration)}</span>
+      {(!readOnly || !media.src) && <span className="story-time">{clockTime(position)} / {clockTime(duration)}</span>}
       {media.failed && <Unavailable retry={media.retry} />}
       {playbackError && <p role="alert" className="error">{playbackError}</p>}
-      {media.src && <audio ref={player} src={media.src} autoPlay preload="metadata" aria-label="Story audio"
+      {media.src && <audio ref={player} src={media.src} controls={readOnly} autoPlay preload="metadata" aria-label="Story audio"
         onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
         onTimeUpdate={event => setPosition(event.currentTarget.currentTime)}
         onDurationChange={event => setDuration(event.currentTarget.duration)}

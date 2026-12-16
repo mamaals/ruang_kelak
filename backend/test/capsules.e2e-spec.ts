@@ -44,7 +44,7 @@ it('creates a trimmed, owner-only draft with unset lifecycle and opening fields'
     openingSummary: { kind: 'UNSET', unlockAt: null },
     scheduledSealAt: null, sealedAt: null, unlockedAt: null, lastSealError: null,
     createdAt: expect.any(String), updatedAt: expect.any(String),
-    capabilities: { canRename: true, canDelete: true, canManageSharing: true, canEditStory: true, canManageSettings: true, canLeave: false },
+    capabilities: { canRename: true, canDelete: true, canManageSharing: true, canEditStory: true, canManageSettings: true, canLeave: false, canViewActivity: true },
   });
   expect(await db.capsule.findUniqueOrThrow({ where: { id: response.body.capsule.id } }))
     .toMatchObject({ ownerId: id, title, status: 'DRAFT' });
@@ -193,7 +193,7 @@ it('lets the owner read sealed and unlocked capsules while rejecting mutations',
     const url = path + '/' + capsule.id;
     const response = await api(app).get(url).set(headers).expect(200);
     expect(response.body.capsule).toMatchObject({ status, capabilities: {
-      canRename: false, canDelete: false, canManageSettings: false, canManageSharing: false, canEditStory: false, canLeave: false,
+      canRename: false, canDelete: false, canManageSettings: false, canManageSharing: false, canEditStory: false, canLeave: false, canViewActivity: true,
     } });
     expectCode(await api(app).patch(url).set(headers).send({ title: 'Baru' }).expect(409), 409, 'CAPSULE_NOT_DRAFT');
     expectCode(await api(app).delete(url).set(headers).expect(409), 409, 'CAPSULE_NOT_DRAFT');

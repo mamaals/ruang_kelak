@@ -1,7 +1,7 @@
 import { PrismaService } from './prisma.service';
 import { CapsuleLockService } from './capsule-lock.service';
 
-const row = { id: 'c1', owner_id: 'u1', status: 'DRAFT', scheduled_seal_at: null, sealed_at: null, unlocked_at: null };
+const row = { id: 'c1', owner_id: 'u1', title: 'Capsule', status: 'DRAFT', scheduled_seal_at: null, sealed_at: null, unlocked_at: null };
 
 function fixture(rows: unknown[] = [row], fail = false) {
   const tx = { $queryRaw: jest.fn().mockResolvedValue(rows) };

@@ -7,7 +7,7 @@ import { CapsuleStatusBadge } from './capsule-status-badge';
 import { StoryOutline } from './story-outline';
 import type { StoryBlock } from '@/lib/blocks';
 
-export function CapsuleEditorShell({ capsule, editing, busy, children, details, blocks, sharingOpen, onSharing, onStory, onlineUsers, connected, settingsOpen, onSettings, onSeal }: {
+export function CapsuleEditorShell({ capsule, editing, busy, children, details, blocks, sharingOpen, onSharing, onStory, onlineUsers, connected, settingsOpen, onSettings, onSeal, activityOpen, onActivity }: {
   capsule: CapsuleDetail;
   onlineUsers: OnlineUser[];
   connected: boolean;
@@ -22,6 +22,8 @@ export function CapsuleEditorShell({ capsule, editing, busy, children, details, 
   settingsOpen: boolean;
   onSettings: () => void;
   onSeal: () => void;
+  activityOpen: boolean;
+  onActivity: () => void;
 }) {
   const canEdit = capsule.capabilities.canEditStory;
 
@@ -58,16 +60,16 @@ export function CapsuleEditorShell({ capsule, editing, busy, children, details, 
         <aside className="editor-rail">
           <nav aria-label="In this capsule">
             <h2 className="eyebrow">In this capsule</h2>
-            <Link className="sidebar-view" href="#capsule-story" aria-current={sharingOpen || settingsOpen ? undefined : 'location'} onClick={onStory}>Story</Link>
+            <Link className="sidebar-view" href="#capsule-story" aria-current={sharingOpen || settingsOpen || activityOpen ? undefined : 'location'} onClick={onStory}>Story</Link>
             {capsule.role !== 'RECIPIENT' && <button id="editor-members" type="button" className="sidebar-view"
               aria-current={sharingOpen ? 'location' : undefined} aria-controls="sharing-members" aria-expanded={sharingOpen}
               onClick={onSharing}>Members</button>}
             {capsule.capabilities.canManageSettings && <button id="editor-settings" type="button" className="sidebar-view"
               aria-current={settingsOpen ? 'location' : undefined} aria-controls="schedule-settings" aria-expanded={settingsOpen}
               onClick={onSettings}>Settings</button>}
-            <button type="button" className="sidebar-view" disabled title="Coming in Phase 7">
-              <span>Activity history</span><small>Phase 7</small>
-            </button>
+            {capsule.capabilities.canViewActivity && <button id="editor-activity" type="button" className="sidebar-view"
+              aria-current={activityOpen ? 'location' : undefined} aria-controls="activity-history" aria-expanded={activityOpen}
+              onClick={onActivity}>Activity history</button>}
           </nav>
           <StoryOutline blocks={blocks} sealed={capsule.status === 'SEALED'} />
           <section className="editor-note">

@@ -1,12 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Invitation, Prisma } from '@prisma/client';
+import { ActivityAction, Invitation, Prisma } from '@prisma/client';
 import { createHmac, randomBytes } from 'node:crypto';
-import { CapsuleLockService } from '../../common/capsule-lock.service';
+import { CapsuleLockContext, CapsuleLockService } from '../../common/capsule-lock.service';
 import { CONFIG, Config } from '../../common/config/env';
 import { prismaErrorCode } from '../../common/db-errors';
 import { lockSharingEmail } from '../../common/email';
 import { ApiError } from '../../common/errors';
 import { PrismaService, transactionOptions } from '../../common/prisma.service';
+import { recordActivity } from '../activity/activity.service';
+import { RealtimeEventsService } from '../collaboration/realtime-events.service';
 import { CapsuleAuthzService, CapsuleAction, CapsuleRole } from '../capsules/capsule-authz.service';
 import { InvitationNotificationSeam } from './invitation-notification.seam';
 import { MembershipEventsService } from './membership-events.service';
@@ -36,7 +38,8 @@ const dayMs = 86400000;
 export class SharingService {
   constructor(private readonly db: PrismaService, private readonly locks: CapsuleLockService,
     private readonly authz: CapsuleAuthzService, private readonly events: MembershipEventsService,
-    private readonly notifications: InvitationNotificationSeam, @Inject(CONFIG) private readonly config: Config) {}
+    private readonly notifications: InvitationNotificationSeam, private readonly realtime: RealtimeEventsService,
+    @Inject(CONFIG) private readonly config: Config) {}
 
   async listSent(capsuleId: string, userId: string) {
     return this.locks.withCapsule(capsuleId, async (tx, { capsule }) => {
@@ -53,7 +56,8 @@ export class SharingService {
 
   async invite(capsuleId: string, userId: string, email: string) {
     try {
-      return await this.locks.withCapsule(capsuleId, async (tx, { capsule }) => {
+      return await this.locks.withCapsule(capsuleId, async (tx, ctx) => {
+        const { capsule } = ctx;
         await this.authz.authorizeForUser(tx, capsule, userId, 'manageSharing');
         await lockSharingEmail(tx, email);
         const invitee = await tx.user.findUnique({ where: { email }, select: { id: true } });
@@ -84,6 +88,7 @@ export class SharingService {
             tokenHash, expiresAt: new Date(now.getTime() + this.config.invitationMs) }, select: invitationFields,
         });
         await this.notifications.queue(tx, { id: row.id, capsuleId });
+        await this.record(tx, ctx, row.role, 'INVITATION_SENT', userId);
         return { invitation: invitationView(row), notificationQueued: true };
       });
     } catch (error) {
@@ -94,7 +99,8 @@ export class SharingService {
   }
 
   async revoke(capsuleId: string, userId: string, id: string) {
-    const outcome = await this.locks.withCapsule(capsuleId, async (tx, { capsule }) => {
+    const outcome = await this.locks.withCapsule(capsuleId, async (tx, ctx) => {
+      const { capsule } = ctx;
       await this.authz.authorizeForUser(tx, capsule, userId, 'manageSharing');
       const row = await tx.invitation.findUnique({ where: { id, capsuleId }, select: { status: true, expiresAt: true } });
       if (!row) throw missing();
@@ -102,6 +108,7 @@ export class SharingService {
       const now = new Date();
       const isExpired = row.expiresAt <= now;
       await tx.invitation.update({ where: { id }, data: { status: isExpired ? 'EXPIRED' : 'REVOKED', respondedAt: isExpired ? undefined : now } });
+      if (!isExpired) await this.record(tx, ctx, 'COLLABORATOR', 'INVITATION_REVOKED', userId);
       return isExpired;
     });
     if (outcome) throw expired();
@@ -124,7 +131,8 @@ export class SharingService {
     const target = await this.db.invitation.findUnique({ where: { id }, select: { capsuleId: true } });
     if (!target) throw missing();
     const { capsuleId } = target;
-    const outcome = await this.locks.withCapsule(capsuleId, async (tx, { capsule }) => {
+    const outcome = await this.locks.withCapsule(capsuleId, async (tx, ctx) => {
+      const { capsule } = ctx;
       const row = await tx.invitation.findUnique({
         where: { id, capsuleId, role: 'COLLABORATOR' },
         select: { inviteeUserId: true, inviteeEmail: true, expiresAt: true, status: true },
@@ -150,6 +158,7 @@ export class SharingService {
         where: { id }, data: { status: accept ? 'ACCEPTED' : 'DECLINED', inviteeUserId: userId, respondedAt: now },
         select: { ...invitationFields, capsuleId: true },
       });
+      await this.record(tx, ctx, 'COLLABORATOR', accept ? 'INVITATION_ACCEPTED' : 'INVITATION_DECLINED', userId);
       return { response: { invitation: { ...invitationView(invitation), capsuleId }, ...(membership ? { membership } : {}) } };
     });
     if (outcome.error) throw outcome.error;
@@ -174,7 +183,8 @@ export class SharingService {
 
   async endMembership(capsuleId: string, userId: string, memberId?: string) {
     const reason = memberId ? 'REMOVED' : 'LEFT';
-    await this.locks.withCapsule(capsuleId, async (tx, { capsule, afterCommit }) => {
+    await this.locks.withCapsule(capsuleId, async (tx, ctx) => {
+      const { capsule, afterCommit } = ctx;
       if (!memberId && capsule?.ownerId === userId)
         throw new ApiError('OWNER_CANNOT_LEAVE', 'The owner cannot leave this capsule', 400);
       await this.authz.authorizeForUser(tx, capsule, userId, memberId ? 'manageSharing' : 'editStory');
@@ -186,6 +196,7 @@ export class SharingService {
       if (!member) throw missing();
       await tx.capsuleMember.update({ where: { id: member.id }, data: { status: reason, leftAt: new Date() } });
       afterCommit(() => this.events.emitRevoked({ capsuleId, userId: member.userId, reason }));
+      await this.record(tx, ctx, 'COLLABORATOR', memberId ? 'MEMBER_REMOVED' : 'MEMBER_LEFT', userId, member.userId);
     });
   }
 
@@ -200,8 +211,8 @@ export class SharingService {
   }
 
   async grant(capsuleId: string, userId: string, email: string) {
-    return this.locks.withCapsule(capsuleId, async (tx, { capsule }) => {
-      await this.authz.authorizeForUser(tx, capsule, userId, 'manageSharing');
+    return this.locks.withCapsule(capsuleId, async (tx, ctx) => {
+      await this.authz.authorizeForUser(tx, ctx.capsule, userId, 'manageSharing');
       await lockSharingEmail(tx, email);
       const user = await tx.user.findUnique({ where: { email }, select: { id: true } });
       const key = { capsuleId_recipientEmail: { capsuleId, recipientEmail: email } };
@@ -212,18 +223,27 @@ export class SharingService {
         where: key, include: recipientDetails,
         create: { capsuleId, recipientEmail: email, ...grant }, update: { ...grant, revokedAt: null },
       });
+      await this.record(tx, ctx, 'RECIPIENT', 'RECIPIENT_GRANTED', userId, row.userId);
       return { recipient: recipientView(row) };
     });
   }
 
   async revokeGrant(capsuleId: string, userId: string, id: string) {
-    await this.locks.withCapsule(capsuleId, async (tx, { capsule }) => {
-      await this.authz.authorizeForUser(tx, capsule, userId, 'manageSharing');
-      const result = await tx.capsuleRecipient.updateMany({
-        where: { id, capsuleId, status: 'ACTIVE' }, data: { status: 'REVOKED', revokedAt: new Date() },
+    await this.locks.withCapsule(capsuleId, async (tx, ctx) => {
+      await this.authz.authorizeForUser(tx, ctx.capsule, userId, 'manageSharing');
+      const [row] = await tx.capsuleRecipient.updateManyAndReturn({
+        where: { id, capsuleId, status: 'ACTIVE' }, data: { status: 'REVOKED', revokedAt: new Date() }, select: { userId: true },
       });
-      if (!result.count) throw missing();
+      if (!row) throw missing();
+      await this.record(tx, ctx, 'RECIPIENT', 'RECIPIENT_REVOKED', userId, row.userId);
     });
+  }
+
+  private async record(tx: Prisma.TransactionClient, ctx: CapsuleLockContext, role: 'COLLABORATOR' | 'RECIPIENT',
+    action: ActivityAction, actorId: string, targetUserId?: string | null) {
+    const capsuleId = ctx.capsule!.id;
+    await recordActivity(tx, { capsuleId, actorId, action, metadata: { role, targetUserId } });
+    ctx.afterCommit(() => this.realtime.emit('activity:recorded', { capsuleId, actorId }));
   }
 
   private read<T>(capsuleId: string, userId: string, action: CapsuleAction,

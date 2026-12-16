@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 type RealtimeEvent = 'block:created' | 'block:updated' | 'blocks:reordered' | 'block:deleted' |
   'capsule:renamed' | 'capsule:deleted' | 'yjs:update' | 'capsule:sealed' | 'capsule:unlocked' |
-  'capsule:settingsUpdated' | 'approval:recorded';
+  'capsule:settingsUpdated' | 'approval:recorded' | 'activity:recorded';
 type Payload = { capsuleId: string; actorId: string | null };
 type Listener = (event: RealtimeEvent, payload: Payload, exceptSocket?: string) => void | Promise<void>;
 

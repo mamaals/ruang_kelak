@@ -4,6 +4,7 @@ import { CapsuleLockService } from '../../common/capsule-lock.service';
 import { isCheckViolation, prismaErrorCode } from '../../common/db-errors';
 import { ApiError } from '../../common/errors';
 import { PrismaService, transactionOptions } from '../../common/prisma.service';
+import { recordActivity } from '../activity/activity.service';
 import { RealtimeEventsService } from '../collaboration/realtime-events.service';
 import { lockPolicyGraph } from '../lifecycle/policy-store';
 import { orphanCapsuleAssets } from '../media/media.service';
@@ -48,7 +49,11 @@ export class CapsulesService {
     private readonly authz: CapsuleAuthzService, private readonly events: RealtimeEventsService) {}
 
   async create(userId: string, title: string) {
-    const capsule = await this.guarded(() => this.db.capsule.create({ data: { ownerId: userId, title } })
+    const capsule = await this.guarded(() => this.db.$transaction(async tx => {
+      const created = await tx.capsule.create({ data: { ownerId: userId, title } });
+      await recordActivity(tx, { capsuleId: created.id, actorId: userId, action: 'CAPSULE_CREATED' });
+      return created;
+    }, transactionOptions)
       .catch((error: unknown) => {
         if (prismaErrorCode(error) === 'P2003') throw new ApiError('UNAUTHORIZED', 'Authentication required', 401);
         throw error;
@@ -110,6 +115,10 @@ export class CapsulesService {
     const capsule = await this.guarded(() => this.locks.withCapsule(capsuleId, async (tx, ctx) => {
       await this.authz.authorizeForUser(tx, ctx.capsule, userId, 'rename');
       const renamed = await tx.capsule.update({ where: { id: capsuleId }, data: { title }, include: { _count: activeMemberCount, unlockPolicy: openingPolicy } });
+      if (ctx.capsule?.title !== renamed.title) await recordActivity(tx, {
+        capsuleId: renamed.id, actorId: userId, action: 'CAPSULE_RENAMED',
+        metadata: { oldTitle: ctx.capsule?.title, newTitle: renamed.title },
+      });
       ctx.afterCommit(() => this.events.emit('capsule:renamed', {
         capsuleId: renamed.id, title: renamed.title, updatedAt: renamed.updatedAt, actorId: userId,
       }));
@@ -147,7 +156,7 @@ export class CapsulesService {
 
   private detail(row: Capsule & Partial<CapsuleWithOpening>, role: CapsuleRole, memberCount = 1) {
     const { updatedAt, createdAt, ...rest } = this.summary(row, role, memberCount);
-    return { ...rest, lastSealError: row.lastSealError, scheduledSealAt: row.scheduledSealAt, sealedAt: row.sealedAt, unlockedAt: row.unlockedAt,
+    return { ...rest, lastSealError: role === 'OWNER' && row.status === 'DRAFT' ? row.lastSealError : null, scheduledSealAt: row.scheduledSealAt, sealedAt: row.sealedAt, unlockedAt: row.unlockedAt,
       createdAt, updatedAt, capabilities: this.authz.capabilities(role, row.status) };
   }
 }

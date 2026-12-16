@@ -6,7 +6,7 @@ import { useAuth } from './auth-context';
 type Result<T> = { data: T; error?: never } | { error: unknown; data?: never };
 type Response<T> = { path: string; attempt: number; result: Result<T> };
 
-export function useCapsuleRequest<T>(path: string | null) {
+export function useCapsuleRequest<T>(path: string | null, refreshKey = 0) {
   const { apiFetch } = useAuth();
   const [attempt, setAttempt] = useState(0);
   const [response, setResponse] = useState<Response<T>>();
@@ -20,7 +20,7 @@ export function useCapsuleRequest<T>(path: string | null) {
     void apiFetch<T>(path, { signal: controller.signal })
       .then(data => save({ data }), error => save({ error }));
     return () => controller.abort();
-  }, [apiFetch, path, attempt]);
+  }, [apiFetch, path, attempt, refreshKey]);
 
   const result = response?.path === path && response.attempt === attempt ? response.result : undefined;
   return { result, retry: () => setAttempt(value => value + 1) };

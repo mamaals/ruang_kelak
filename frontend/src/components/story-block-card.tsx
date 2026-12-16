@@ -92,7 +92,7 @@ export function StoryBlockCard({ block, total, editable, busy, menuOpen, field, 
       {media?.mediaType === 'IMAGE' && <div className="story-media-row">
         <StoryImage key={media.id} asset={media} caption={block.caption} />{mediaInfo}
       </div>}
-      {media?.mediaType === 'AUDIO' && <StoryAudio key={media.id} asset={media}>{mediaInfo}</StoryAudio>}
+      {media?.mediaType === 'AUDIO' && <StoryAudio key={media.id} asset={media} readOnly={!editable}>{mediaInfo}</StoryAudio>}
       {media?.mediaType === 'VIDEO' && <StoryVideo key={media.id} asset={media}>{mediaInfo}</StoryVideo>}
       {field === 'textContent' && <CollaborativeTextEditor blockId={block.id} initial={block.textContent ?? ''}
         realtime={realtime} onSaving={onTextSaving} onDone={onCancel} />}

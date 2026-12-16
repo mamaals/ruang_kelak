@@ -16,6 +16,7 @@ type BlockChange = (blocks: StoryBlock[]) => StoryBlock[];
 
 type Handlers = {
   onBlocks: (change: BlockChange) => void;
+  onActivity: () => void;
   onLifecycle: (status?: 'SEALED' | 'UNLOCKED') => void;
   onRename: (title: string, updatedAt: string) => void;
   onAccessLost: (message: string) => void;
@@ -186,6 +187,10 @@ export function useCapsuleRealtime(capsuleId: string | null, handlers: Handlers)
     }
     client.on('capsule:renamed', (event: Scoped & { title: string; updatedAt: string }) =>
       receive(event, () => callbacks.current.onRename(event.title, event.updatedAt)));
+    for (const name of ['activity:recorded', 'block:created', 'block:updated', 'blocks:reordered', 'block:deleted',
+      'capsule:renamed', 'capsule:settingsUpdated', 'capsule:sealed', 'approval:recorded', 'capsule:unlocked']) {
+      client.on(name, (event: Scoped) => receive(event, () => callbacks.current.onActivity()));
+    }
     client.on('membership:revoked', (event: Scoped) => {
       if (event.capsuleId === id) loseAccess('Your access to this capsule was removed.');
     });

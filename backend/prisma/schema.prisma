@@ -17,6 +17,8 @@ model User {
 
   refreshTokens       RefreshToken[]
   approvals           Approval[]
+  activityLogs        ActivityLog[]
+  notifications       Notification[]
   ownedCapsules       Capsule[]
   createdBlocks       MemoryBlock[]
   uploadedMedia       MediaAsset[]
@@ -76,9 +78,89 @@ model Capsule {
   invitations  Invitation[]
   unlockPolicy UnlockPolicy?
   dependentConditions UnlockCondition[]
+  activityLogs        ActivityLog[]
+  notifications       Notification[]
 
   @@index([ownerId, status, updatedAt(sort: Desc)])
   @@map("capsules")
+}
+
+enum ActivityActorType {
+  USER
+  SYSTEM
+}
+
+enum ActivityAction {
+  CAPSULE_CREATED
+  CAPSULE_RENAMED
+  BLOCK_CREATED
+  BLOCK_UPDATED
+  BLOCK_REORDERED
+  BLOCK_DELETED
+  INVITATION_SENT
+  INVITATION_REVOKED
+  INVITATION_ACCEPTED
+  INVITATION_DECLINED
+  MEMBER_REMOVED
+  MEMBER_LEFT
+  RECIPIENT_GRANTED
+  RECIPIENT_REVOKED
+  SETTINGS_UPDATED
+  CAPSULE_SEALED
+  APPROVAL_RECORDED
+  CAPSULE_UNLOCKED
+}
+
+enum NotificationEventType {
+  INVITATION_SENT
+  CAPSULE_SEALED
+  CAPSULE_UNLOCKED
+}
+
+enum NotificationStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+  DEAD
+}
+
+model ActivityLog {
+  id          String            @id @default(uuid()) @db.Uuid
+  capsuleId   String            @map("capsule_id") @db.Uuid
+  actorType   ActivityActorType @map("actor_type")
+  actorUserId String?           @map("actor_user_id") @db.Uuid
+  action      ActivityAction
+  metadata    Json              @default("{}")
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  capsule     Capsule           @relation(fields: [capsuleId], references: [id], onDelete: Cascade)
+  actor       User?             @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([capsuleId, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("activity_logs")
+}
+
+model Notification {
+  id              String                @id @default(uuid()) @db.Uuid
+  capsuleId       String?               @map("capsule_id") @db.Uuid
+  recipientUserId String?               @map("recipient_user_id") @db.Uuid
+  recipientEmail  String                @map("recipient_email") @db.VarChar(254)
+  eventType       NotificationEventType @map("event_type")
+  idempotencyKey  String                @unique @map("idempotency_key") @db.VarChar(255)
+  payload         Json
+  status          NotificationStatus    @default(PENDING)
+  attempts        Int                   @default(0)
+  maxAttempts     Int                   @default(5) @map("max_attempts")
+  nextRetryAt     DateTime              @default(now()) @map("next_retry_at") @db.Timestamptz(3)
+  lastError       String?               @map("last_error") @db.Text
+  sentAt          DateTime?             @map("sent_at") @db.Timestamptz(3)
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  capsule         Capsule?              @relation(fields: [capsuleId], references: [id], onDelete: SetNull)
+  recipient       User?                 @relation(fields: [recipientUserId], references: [id], onDelete: SetNull)
+
+  @@index([capsuleId])
+  @@map("notifications")
 }
 
 enum UnlockConditionType {

@@ -3,11 +3,11 @@ import { Prisma } from '@prisma/client';
 import { ApiError } from '../../common/errors';
 
 export type CapsuleRole = 'OWNER' | 'COLLABORATOR' | 'RECIPIENT';
-export type CapsuleAction = 'view' | 'readStory' | 'editStory' | 'viewMembers' | 'viewSharing' | 'rename' | 'delete' | 'manageSharing' | 'manageSettings';
+export type CapsuleAction = 'view' | 'readStory' | 'editStory' | 'viewMembers' | 'viewSharing' | 'viewActivity' | 'rename' | 'delete' | 'manageSharing' | 'manageSettings';
 export type AuthzCapsule = { id: string; ownerId: string; status: 'DRAFT' | 'SEALED' | 'UNLOCKED' };
 export type CapsuleCapabilities = {
   canRename: boolean; canDelete: boolean; canManageSettings: boolean; canManageSharing: boolean;
-  canEditStory: boolean; canLeave: boolean;
+  canEditStory: boolean; canLeave: boolean; canViewActivity: boolean;
 };
 
 type RoleRelations = { isActiveMember?: boolean; isActiveRecipient?: boolean };
@@ -41,6 +41,10 @@ export class CapsuleAuthzService {
     const role = capsule ? this.resolveRole(capsule, userId, relations) : null;
     if (!capsule || !role) throw new ApiError('NOT_FOUND', 'Capsule not found', 404);
     if (action === 'view') return role;
+    if (action === 'viewActivity') {
+      if (role === 'RECIPIENT' && capsule.status !== 'UNLOCKED') throw new ApiError('FORBIDDEN', 'Access denied', 403);
+      return role;
+    }
     if (action === 'readStory') {
       if (capsule.status === 'SEALED') throw new ApiError('STORY_SEALED', 'Capsule content is locked while sealed', 403);
       return role;
@@ -74,6 +78,7 @@ export class CapsuleAuthzService {
     return {
       canRename: ownerCanEdit, canDelete: ownerCanEdit, canManageSettings: ownerCanEdit, canManageSharing: ownerCanEdit,
       canEditStory: draft && role !== 'RECIPIENT', canLeave: draft && role === 'COLLABORATOR',
+      canViewActivity: role !== 'RECIPIENT' || status === 'UNLOCKED',
     };
   }
 }

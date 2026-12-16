@@ -3,6 +3,7 @@ import { BlockType, MediaType, Prisma } from '@prisma/client';
 import { CapsuleLockContext, CapsuleLockService } from '../../common/capsule-lock.service';
 import { ApiError } from '../../common/errors';
 import { PrismaService, transactionOptions } from '../../common/prisma.service';
+import { recordActivity } from '../activity/activity.service';
 import { CapsuleAuthzService } from '../capsules/capsule-authz.service';
 import { RealtimeEventsService } from '../collaboration/realtime-events.service';
 import { YjsDocumentService } from '../collaboration/yjs-document.service';
@@ -72,6 +73,8 @@ export class BlocksService {
         },
         include: blockDetails,
       });
+      await recordActivity(tx, { capsuleId: block.capsuleId, actorId: userId, action: 'BLOCK_CREATED',
+        metadata: { blockId: block.id, blockType: block.type, newPosition: block.position } });
       if (ctx.capsule?.lastSealError) {
         await tx.capsule.update({ where: { id: capsuleId }, data: { lastSealError: null } });
         ctx.afterCommit(() => this.events.emit('capsule:settingsUpdated', { capsuleId: block.capsuleId, actorId: userId }));
@@ -103,6 +106,8 @@ export class BlocksService {
           data: { caption: dto.caption === null ? null : dto.caption?.trim(), mediaAssetId: dto.mediaAssetId },
           include: blockDetails,
         });
+      await recordActivity(tx, { capsuleId: updated.capsuleId, actorId: userId, action: 'BLOCK_UPDATED',
+        metadata: { blockId: updated.id, blockType: updated.type } });
       const result = { block: present(updated) };
       const event = { capsuleId: block.capsuleId, actorId: userId };
       ctx.afterCommit(async () => {
@@ -126,6 +131,8 @@ export class BlocksService {
       const [row] = rows.splice(index, 1);
       rows.splice(dto.targetPosition, 0, row);
       const result = { blocks: await this.persistPositions(tx, rows) };
+      await recordActivity(tx, { capsuleId: row.capsuleId, actorId: userId, action: 'BLOCK_REORDERED',
+        metadata: { blockId: row.id, oldPosition: index, newPosition: dto.targetPosition } });
       ctx.afterCommit(() => this.events.emit('blocks:reordered', { capsuleId: row.capsuleId, ...result, actorId: userId }));
       return result;
     });
@@ -140,6 +147,8 @@ export class BlocksService {
       await tx.memoryBlock.delete({ where: { id } });
       if (target.mediaAssetId) await this.orphan(tx, target.mediaAssetId);
       const result = { deletedBlockId: target.id, blocks: await this.persistPositions(tx, rows) };
+      await recordActivity(tx, { capsuleId: target.capsuleId, actorId: userId, action: 'BLOCK_DELETED',
+        metadata: { blockId: target.id, blockType: target.type, oldPosition: index } });
       ctx.afterCommit(() => this.events.emit('block:deleted', { capsuleId: target.capsuleId, ...result, actorId: userId }));
       return result;
     });

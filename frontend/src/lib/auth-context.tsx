@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { clearOpeningRituals } from './opening-ritual';
 import { ApiError, request, requestBlob, type Session } from './api-client';
 
 type Auth = {
@@ -25,6 +26,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const flight = useRef<Promise<Session> | null>(null);
   const loggingOut = useRef(false);
   const save = useCallback((value: Session | null) => {
+    const previousUserId = current.current?.user.id;
+    if (previousUserId && previousUserId !== value?.user.id) clearOpeningRituals(previousUserId);
     current.current = value;
     setSession(value);
     setReady(true);

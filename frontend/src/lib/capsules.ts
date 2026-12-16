@@ -39,6 +39,7 @@ export type CapsuleDetail = CapsuleSummary & {
     canManageSharing: boolean;
     canEditStory: boolean;
     canLeave: boolean;
+    canViewActivity: boolean;
   };
 };
 export type CapsuleResponse = { capsule: CapsuleDetail };

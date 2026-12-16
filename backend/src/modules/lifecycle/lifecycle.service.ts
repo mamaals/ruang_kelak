@@ -4,6 +4,7 @@ import { CapsuleLockContext, CapsuleLockService, LockedCapsule } from '../../com
 import { prismaErrorCode } from '../../common/db-errors';
 import { ApiError } from '../../common/errors';
 import { PrismaService, transactionOptions } from '../../common/prisma.service';
+import { recordActivity } from '../activity/activity.service';
 import { CapsuleAuthzService, visibleCapsuleAccess } from '../capsules/capsule-authz.service';
 import { RealtimeEventsService } from '../collaboration/realtime-events.service';
 import { SettingsDto } from './lifecycle.dto';
@@ -123,6 +124,8 @@ export class CapsuleLifecycleService {
         }
       }
       const saved = await tx.capsule.update({ where: { id: capsule.id }, data: { scheduledSealAt, lastSealError: null } });
+      await recordActivity(tx, { capsuleId: capsule.id, actorId: userId, action: 'SETTINGS_UPDATED',
+        metadata: { hasScheduledSeal: Boolean(scheduledSealAt), policyConfigured: Boolean(policy) } });
       ctx.afterCommit(() => this.events.emit('capsule:settingsUpdated', { capsuleId: capsule.id, actorId: userId }));
       return this.presentSettings(tx, saved, userId, true, now);
     });
@@ -162,6 +165,8 @@ export class CapsuleLifecycleService {
         where: { id: { in: approvals } }, data: { electorateRule: 'SEAL_TIME_EDITORS', electorateSnapshot: electorate },
       });
       await tx.capsule.update({ where: { id: capsule.id }, data: { status: 'SEALED', sealedAt: now, lastSealError: null } });
+      await recordActivity(tx, { capsuleId: capsule.id, actorId: actor.type === 'USER' ? actor.userId : null,
+        action: 'CAPSULE_SEALED', metadata: { statusFrom: 'DRAFT', statusTo: 'SEALED' } });
       await this.seam.onSealed(tx, { capsuleId: capsule.id, actor, sealedAt: now });
       ctx.afterCommit(() => this.events.emit('capsule:sealed', {
         capsuleId: capsule.id, actorId: actor.type === 'USER' ? actor.userId : null, sealedAt: now,
@@ -191,6 +196,7 @@ export class CapsuleLifecycleService {
       const approval = await tx.approval.findUniqueOrThrow({ where: { conditionId_userId: { conditionId: node.id, userId } } });
       if (!inserted.count) return { approval, alreadyApproved: true, unlocked: false, now };
       node.approvedBy.push(userId);
+      await recordActivity(tx, { capsuleId: capsule.id, actorId: userId, action: 'APPROVAL_RECORDED', metadata: { conditionId: node.id } });
       ctx.afterCommit(() => this.events.emit('approval:recorded', { capsuleId: capsule.id, actorId: userId, conditionId: node.id }));
       const unlocked = conditionSatisfied(policy, now);
       if (unlocked) await this.unlock(tx, ctx, capsule.id, now);
@@ -218,6 +224,8 @@ export class CapsuleLifecycleService {
 
   private async unlock(tx: Prisma.TransactionClient, ctx: CapsuleLockContext, capsuleId: string, now: Date) {
     await tx.capsule.update({ where: { id: capsuleId }, data: { status: 'UNLOCKED', unlockedAt: now } });
+    await recordActivity(tx, { capsuleId, actorId: null, action: 'CAPSULE_UNLOCKED',
+      metadata: { statusFrom: 'SEALED', statusTo: 'UNLOCKED' } });
     await this.seam.onUnlocked(tx, { capsuleId, unlockedAt: now });
     ctx.afterCommit(() => this.events.emit('capsule:unlocked', { capsuleId, actorId: null, unlockedAt: now }));
   }
