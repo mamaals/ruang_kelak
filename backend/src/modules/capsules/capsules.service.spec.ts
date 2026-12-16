@@ -38,6 +38,12 @@ describe('CapsulesService', () => {
     await expect(service.create('u1', 'x')).rejects.toThrow('boom');
   });
 
+  it('rejects creation when the owner referenced by the access token no longer exists', async () => {
+    const { service, model } = fixture();
+    model.create.mockRejectedValueOnce(Object.assign(new Error('Owner foreign key failed'), { code: 'P2003' }));
+    await expect(service.create('u1', 'Kenangan')).rejects.toMatchObject({ code: 'UNAUTHORIZED', status: 401 });
+  });
+
   it('lists owned capsules with filters, tie-break order and pagination metadata', async () => {
     const { service, model } = fixture();
     const result = await service.list('u1', query({ status: 'SEALED', search: 'ju', sort: 'title:desc', page: 2, limit: 10 }));

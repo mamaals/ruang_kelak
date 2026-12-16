@@ -12,11 +12,16 @@ type Auth = {
 };
 const Context = createContext<Auth | null>(null);
 
+async function withRefreshLock<T>(work: () => Promise<T>): Promise<T> {
+  return navigator.locks ? await navigator.locks.request('rk-refresh', work) : work();
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
   const current = useRef<Session | null>(null);
   const flight = useRef<Promise<Session> | null>(null);
+  const loggingOut = useRef(false);
   const save = useCallback((value: Session | null) => {
     current.current = value;
     setSession(value);
@@ -25,10 +30,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refreshSession = useCallback(() => {
     if (!flight.current) {
-      const rotate = () => request<Session>('/auth/refresh', { method: 'POST' });
-      const pending = (async (): Promise<Session> => navigator.locks
-        ? await navigator.locks.request('rk-refresh', rotate) : rotate())();
-      flight.current = pending.then(next => { save(next); return next; })
+      flight.current = withRefreshLock(() => request<Session>('/auth/refresh', { method: 'POST' }))
+        .then(next => { save(next); return next; })
         .catch(err => { save(null); throw err; })
         .finally(() => { flight.current = null; });
     }
@@ -42,15 +45,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     save(await request<Session>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }));
   }
   async function logout() {
-    await flight.current?.catch(() => {});
-    await request<void>('/auth/logout', { method: 'POST' });
-    save(null);
+    if (loggingOut.current) return;
+    loggingOut.current = true;
+    try {
+      await flight.current?.catch(() => {});
+      await withRefreshLock(() => request<void>('/auth/logout', { method: 'POST' }));
+    } finally {
+      save(null);
+      loggingOut.current = false;
+    }
   }
   const apiFetch = useCallback(async function apiFetch<T>(path: string, options?: RequestInit) {
     const token = current.current?.accessToken;
     try { return await request<T>(path, options, token); }
     catch (err) {
-      if (!(err instanceof ApiError) || err.status !== 401 || path.startsWith('/auth/') || !current.current) throw err;
+      if (!(err instanceof ApiError) || err.status !== 401 || path.startsWith('/auth/') ||
+          loggingOut.current || !current.current) throw err;
       const next = current.current.accessToken !== token ? current.current : await refreshSession();
       return request<T>(path, options, next.accessToken);
     }

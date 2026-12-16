@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { PrismaService } from './prisma.service';
+import { PrismaService, transactionOptions } from './prisma.service';
 
 export type CapsuleStatusName = 'DRAFT' | 'SEALED' | 'UNLOCKED';
 export type LockedCapsule = {
@@ -47,7 +47,7 @@ export class CapsuleLockService {
           sealedAt: row.sealed_at, unlockedAt: row.unlocked_at } : null,
         afterCommit: callback => { callbacks.push(callback); },
       });
-    }));
+    }, transactionOptions));
     for (const callback of callbacks) {
       try { await callback(); }
       catch (error) { this.logger.error({ capsuleId, errorName: error instanceof Error ? error.name : typeof error }, 'afterCommit hook failed'); }

@@ -42,6 +42,7 @@ function Workspace({ user }: { user: User }) {
   if (status) params.set('status', status);
   const { result, retry } = useCapsuleRequest<CapsuleList>(view === 'invitations' ? null : '/capsules?' + params);
   const data = result?.data;
+  const pageOutOfRange = data && data.items.length === 0 && data.pagination.total > 0;
   const hasFilters = Boolean(search || status);
 
   function chooseView(next: View) {
@@ -156,6 +157,11 @@ function Workspace({ user }: { user: User }) {
                   </tr>
                 ))}</tbody>
               </table>
+            ) : pageOutOfRange ? (
+              <section className="empty capsule-empty">
+                <h2>Halaman ini tidak lagi tersedia</h2>
+                <button className="outline" onClick={() => setPage(data.pagination.totalPages)}>Kembali ke halaman terakhir</button>
+              </section>
             ) : (
               <section className="empty capsule-empty">
                 <h2>{hasFilters ? 'Tidak ada kapsul yang cocok' : view === 'shared' ? 'Belum ada kapsul yang dibagikan' : 'Belum ada kapsul'}</h2>
@@ -166,7 +172,7 @@ function Workspace({ user }: { user: User }) {
                   </>}
               </section>
             )}
-            {data.pagination.totalPages > 0 && (
+            {!pageOutOfRange && data.pagination.totalPages > 0 && (
               <nav className="capsule-pagination" aria-label="Halaman daftar kapsul">
                 <button type="button" className="outline" disabled={!data.pagination.hasPrevPage}
                   onClick={() => setPage(value => Math.min(value - 1, data.pagination.totalPages))}>Sebelumnya</button>

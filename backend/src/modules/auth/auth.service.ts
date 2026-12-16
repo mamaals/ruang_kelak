@@ -3,13 +3,16 @@ import { JwtService } from '@nestjs/jwt';
 import { Prisma } from '@prisma/client';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { CONFIG, Config } from '../../common/config/env';
+import { prismaErrorCode } from '../../common/db-errors';
 import { ApiError } from '../../common/errors';
-import { PrismaService } from '../../common/prisma.service';
+import { PrismaService, transactionOptions } from '../../common/prisma.service';
 import { Profile, UsersService } from '../users/users.service';
 import { LoginDto, RegisterDto } from './auth.dto';
 import { jwtScope } from './guards';
 import { PasswordHasher } from './password-hasher';
 import { LoginFailures } from './login-failures';
+
+const logoutRetryCodes = new Set(['P2028', 'P2034', 'P1017', 'P2024']);
 
 type LockedToken = {
   id: string; user_id: string; family_id: string; expires_at: Date; absolute_expires_at: Date;
@@ -67,8 +70,9 @@ export class AuthService implements OnModuleInit {
 
   private async lockToken(tx: Prisma.TransactionClient, digest: string) {
     // A stable user row serializes logout/replay against rotations of different tokens in a family.
+    // NO KEY UPDATE also lets foreign-key inserts reference the user.
     await tx.$queryRaw`SELECT id FROM users WHERE id =
-      (SELECT user_id FROM refresh_tokens WHERE token_hash = ${digest}) FOR UPDATE`;
+      (SELECT user_id FROM refresh_tokens WHERE token_hash = ${digest}) FOR NO KEY UPDATE`;
     const [row] = await tx.$queryRaw<LockedToken[]>`SELECT id, user_id, family_id, expires_at,
       absolute_expires_at, revoked_at, replaced_by_token_id FROM refresh_tokens
       WHERE token_hash = ${digest} FOR UPDATE`;
@@ -95,7 +99,7 @@ export class AuthService implements OnModuleInit {
       const refresh = await this.issue(tx, row.user_id, row.family_id, row.absolute_expires_at);
       await tx.refreshToken.update({ where: { id: row.id }, data: { revokedAt: now, replacedByTokenId: refresh.id } });
       return { outcome: 'ROTATED', userId: row.user_id, refresh } as const;
-    });
+    }, transactionOptions);
     if (result.outcome === 'REUSED') this.logger.warn({ familyId: result.familyId }, 'Refresh token reuse');
     if (result.outcome !== 'ROTATED') throw invalid();
     return { refresh: result.refresh, body: this.session(await this.users.get(result.userId)) };
@@ -103,9 +107,18 @@ export class AuthService implements OnModuleInit {
 
   async logout(raw?: string) {
     if (typeof raw !== 'string' || !/^[\w-]{43}$/.test(raw)) return;
-    await this.db.$transaction(async tx => {
-      const row = await this.lockToken(tx, this.digest(raw));
+    const digest = this.digest(raw);
+    const revoke = () => this.db.$transaction(async tx => {
+      const row = await this.lockToken(tx, digest);
       if (row) await this.revokeFamily(tx, row.family_id);
-    });
+    }, transactionOptions);
+
+    try {
+      await revoke();
+    } catch (error) {
+      const code = prismaErrorCode(error);
+      if (!code || !logoutRetryCodes.has(code)) throw error;
+      await revoke();
+    }
   }
 }

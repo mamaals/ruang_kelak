@@ -41,7 +41,10 @@ export class AuthController {
 
   @Post('logout') @HttpCode(204) @UseGuards(CsrfGuard) @Throttle({ default: throttle.logout })
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    await this.auth.logout(req.cookies[this.config.cookieName]);
-    this.write(res, '', 0);
+    try {
+      await this.auth.logout(req.cookies[this.config.cookieName]);
+    } finally {
+      this.write(res, '', 0);
+    }
   }
 }

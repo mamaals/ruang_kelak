@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { LoginDto } from '../auth/auth.dto';
-import { CreateCapsuleDto, ListCapsulesQuery } from './capsules.dto';
+import { CreateCapsuleDto, ListCapsulesQuery, RenameCapsuleDto } from './capsules.dto';
 
 const errors = async (cls: new () => object, plain: object) => (await validate(plainToInstance(cls, plain))).map(e => e.property);
 
@@ -21,6 +21,13 @@ describe('code-point length validation', () => {
     expect(plainToInstance(CreateCapsuleDto, { title: '  Kenangan  ' }).title).toBe('Kenangan');
     expect(await errors(CreateCapsuleDto, { title: '😀'.repeat(120) })).toEqual([]);
     for (const title of ['', '   ', '😀'.repeat(121), 'a\0b', 5]) expect(await errors(CreateCapsuleDto, { title })).toEqual(['title']);
+  });
+  it('rejects invisible format characters before trimming titles', async () => {
+    for (const dto of [CreateCapsuleDto, RenameCapsuleDto]) {
+      for (const title of [' \u200b \t', 'Ke\u200bnangan', '\ufeffKenangan', 'Kenangan\ufeff']) {
+        expect(await errors(dto, { title })).toEqual(['title']);
+      }
+    }
   });
 });
 

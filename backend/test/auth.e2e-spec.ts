@@ -3,6 +3,7 @@ import { JwtService } from '@nestjs/jwt';
 import { createHmac } from 'node:crypto';
 import { PrismaService } from '../src/common/prisma.service';
 import { CONFIG, Config } from '../src/common/config/env';
+import { AuthService } from '../src/modules/auth/auth.service';
 import { jwtScope } from '../src/modules/auth/guards';
 import { api, authHeader, cookieOf, createTestApp, createTestUser, csrf, endpoint, fixture, loginAndGetTokens, resetDatabase, root } from './helpers/app';
 
@@ -144,6 +145,35 @@ it('QA-307 T-SEC-11 logs out idempotently and clears cookie with matching attrib
   await logout(cookie).expect(204);
   await logout('rk_refresh=bad').expect(204);
   await logout().expect(204);
+});
+
+it('logs out while capsule creation holds a foreign-key lock on the same user', async () => {
+  const loggedIn = await session();
+  const userId = loggedIn.body.user.id;
+  const cookie = cookieOf(loggedIn);
+
+  await db.$transaction(async tx => {
+    // The uncommitted capsule insert holds FOR KEY SHARE on the owner.
+    await tx.capsule.create({ data: { ownerId: userId, title: 'Kenangan' } });
+    await logout(cookie).timeout({ deadline: 3500 }).expect(204);
+  }, { timeout: 8000 });
+
+  await rotate(cookie).expect(401);
+}, 15000);
+
+it('sends the expired refresh cookie even when logout returns a retryable 503', async () => {
+  const cookie = cookieOf(await session());
+  const failure = Object.assign(new Error('Transaction timed out'), { code: 'P2028' });
+  const revoke = jest.spyOn(app.get(AuthService), 'logout').mockRejectedValueOnce(failure);
+
+  try {
+    const response = await logout(cookie).expect(503).expect('Retry-After', '1');
+    expect(cookieOf(response)).toBe('rk_refresh=');
+    expect(response.get('Set-Cookie')?.[0]).toContain('Max-Age=0');
+    expect(response.body.error.code).toBe('SERVICE_UNAVAILABLE');
+  } finally {
+    revoke.mockRestore();
+  }
 });
 
 it('T-SEC-13 checks CSRF before reading cookies on both endpoints', async () => {

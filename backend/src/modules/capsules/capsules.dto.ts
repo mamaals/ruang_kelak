@@ -4,10 +4,11 @@ import { CodePointLength } from '../../common/code-point-length';
 
 const trim = ({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value;
 const noNull = /^[^\0]*$/;
+const validTitleCharacters = /^[^\0\p{Cf}]*$/u;
 
 export class CapsuleTitleDto {
-  @Transform(trim)
-  @IsString() @CodePointLength(1, 120) @Matches(noNull)
+  @Transform(({ value }) => typeof value === 'string' && validTitleCharacters.test(value) ? value.trim() : value)
+  @IsString() @CodePointLength(1, 120) @Matches(validTitleCharacters)
   title!: string;
 }
 export class CreateCapsuleDto extends CapsuleTitleDto {}

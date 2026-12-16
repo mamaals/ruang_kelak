@@ -16,8 +16,9 @@ export function CapsuleNameForm({ initialTitle = '', submitLabel, busy, onCancel
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    const title = String(new FormData(event.currentTarget).get('title') ?? '').trim();
-    if (!title || [...title].length > 120 || title.includes('\0')) {
+    const input = String(new FormData(event.currentTarget).get('title') ?? '');
+    const title = input.trim();
+    if (!title || [...title].length > 120 || /[\0\p{Cf}]/u.test(input)) {
       setError('Isi nama kapsul dengan 1–120 karakter yang valid.');
       return;
     }

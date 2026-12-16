@@ -1,5 +1,6 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger } from '@nestjs/common';
 import { Request, Response } from 'express';
+import { prismaErrorCode } from './db-errors';
 
 export class ApiError extends HttpException {
   constructor(readonly code: string, message: string, status: number,
@@ -18,6 +19,8 @@ const defaults: Record<number, [string, string]> = {
   503: ['SERVICE_UNAVAILABLE', 'Service unavailable'],
 };
 
+const unavailablePrismaCodes = new Set(['P1001', 'P1017', 'P2024', 'P2028']);
+
 // Errors raised by Express middleware (body-parser and other http-errors) are not HttpExceptions.
 function externalStatus(exception: unknown) {
   if (typeof exception !== 'object' || exception === null) return undefined;
@@ -34,13 +37,18 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const req = ctx.getRequest<Request>();
     const res = ctx.getResponse<Response>();
-    const statusCode = exception instanceof HttpException ? exception.getStatus() : externalStatus(exception) ?? 500;
+    const prismaCode = prismaErrorCode(exception);
+    const unavailable = prismaCode !== undefined && unavailablePrismaCodes.has(prismaCode);
+    const statusCode = exception instanceof HttpException ? exception.getStatus()
+      : unavailable ? 503 : externalStatus(exception) ?? 500;
     const [code, message] = defaults[statusCode] ??
       (statusCode < 500 ? ['BAD_REQUEST', 'Request rejected'] : ['INTERNAL_SERVER_ERROR', 'Internal server error']);
     if (statusCode >= 500) this.logger.error({ path: req.path, method: req.method,
-      errorName: exception instanceof Error ? exception.name : typeof exception }, 'Unhandled request error');
+      errorName: exception instanceof Error ? exception.name : typeof exception,
+      ...(prismaCode ? { prismaCode } : {}) }, 'Unhandled request error');
     const known = exception instanceof ApiError ? exception : undefined;
-    if (known?.retryAfter) res.setHeader('Retry-After', known.retryAfter);
+    const retryAfter = unavailable ? 1 : known?.retryAfter;
+    if (retryAfter) res.setHeader('Retry-After', retryAfter);
     res.status(statusCode).json({ error: {
       code: known?.code ?? code, message: known?.message ?? message,
       statusCode, timestamp: new Date().toISOString(), path: req.path,

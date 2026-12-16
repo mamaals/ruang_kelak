@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { Capsule, Prisma } from '@prisma/client';
 import { CapsuleLockService } from '../../common/capsule-lock.service';
-import { isCheckViolation } from '../../common/db-errors';
+import { isCheckViolation, prismaErrorCode } from '../../common/db-errors';
 import { ApiError } from '../../common/errors';
-import { PrismaService } from '../../common/prisma.service';
+import { PrismaService, transactionOptions } from '../../common/prisma.service';
 import { CapsuleAuthzService, CapsuleRole } from './capsule-authz.service';
 import { ListCapsulesQuery } from './capsules.dto';
 
@@ -25,7 +25,11 @@ export class CapsulesService {
     private readonly authz: CapsuleAuthzService) {}
 
   async create(userId: string, title: string) {
-    const capsule = await this.guarded(() => this.db.capsule.create({ data: { ownerId: userId, title } }));
+    const capsule = await this.guarded(() => this.db.capsule.create({ data: { ownerId: userId, title } })
+      .catch((error: unknown) => {
+        if (prismaErrorCode(error) === 'P2003') throw new ApiError('UNAUTHORIZED', 'Authentication required', 401);
+        throw error;
+      }));
     return this.detail(capsule, 'OWNER');
   }
 
@@ -44,7 +48,7 @@ export class CapsulesService {
         where, orderBy: [{ [field]: direction }, { id: 'asc' }], skip, take: limit,
       });
       return [total, rows] as const;
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    }, { ...transactionOptions, isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
     const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
     return {
       items: rows.map(row => this.summary(row, 'OWNER')),

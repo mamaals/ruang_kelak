@@ -44,6 +44,34 @@ describe('HttpExceptionFilter', () => {
     expect(logged).toHaveBeenLastCalledWith(expect.objectContaining({ errorName: 'string' }), expect.any(String));
   });
 
+  it.each(['P2028', 'P1017', 'P2024', 'P1001'])('returns a retryable 503 and logs only safe details for %s', code => {
+    const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    const codeField = code === 'P1001' ? { errorCode: code } : { code };
+    const error = Object.assign(new Error('Private connection string and SQL'), codeField, {
+      meta: { query: 'private statement', token: 'private token' },
+    });
+    const { res, body } = run(error);
+
+    expect(res.status).toHaveBeenCalledWith(503);
+    expect(res.setHeader).toHaveBeenCalledWith('Retry-After', 1);
+    expect(body).toMatchObject({ code: 'SERVICE_UNAVAILABLE', statusCode: 503, message: 'Service unavailable' });
+    expect(logged).toHaveBeenCalledWith({ path: '/api/v1/x', method: 'POST', errorName: 'Error', prismaCode: code },
+      'Unhandled request error');
+    expect(JSON.stringify({ body, log: logged.mock.calls })).not.toMatch(/private|connection string|meta/i);
+  });
+
+  it('logs the Prisma code on other server errors and ignores malformed codes', () => {
+    const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    const failed = run(Object.assign(new Error('Query failed'), { code: 'P2002' }));
+    expect(failed.body.statusCode).toBe(500);
+    expect(logged.mock.calls[0][0]).toHaveProperty('prismaCode', 'P2002');
+
+    const invalid = run(Object.assign(new Error('Query failed'), { code: 'P2028 SQL' }));
+    expect(invalid.body.statusCode).toBe(500);
+    expect(invalid.res.setHeader).not.toHaveBeenCalled();
+    expect(logged.mock.calls[1][0]).not.toHaveProperty('prismaCode');
+  });
+
   it('does not treat a server-side status on a foreign error as client input', () => {
     expect(run(Object.assign(new Error('x'), { status: 503 })).body).toMatchObject({ code: 'INTERNAL_SERVER_ERROR', statusCode: 500 });
   });
