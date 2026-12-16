@@ -36,23 +36,25 @@ export class CapsuleLockService {
   get activeKeys() { return this.queues.size; }
 
   async withCapsule<T>(capsuleId: string, work: (tx: Prisma.TransactionClient, ctx: CapsuleLockContext) => Promise<T>) {
-    const callbacks: (() => void | Promise<void>)[] = [];
-    const result = await this.exclusive(capsuleId, () => this.db.$transaction(async tx => {
-      const [row] = await tx.$queryRaw<LockedRow[]>`
-        SELECT id, owner_id, status::text AS status, scheduled_seal_at, sealed_at, unlocked_at
-        FROM capsules WHERE id = ${capsuleId}::uuid FOR UPDATE`;
-      callbacks.length = 0;
-      return work(tx, {
-        capsule: row ? { id: row.id, ownerId: row.owner_id, status: row.status, scheduledSealAt: row.scheduled_seal_at,
-          sealedAt: row.sealed_at, unlockedAt: row.unlocked_at } : null,
-        afterCommit: callback => { callbacks.push(callback); },
-      });
-    }, transactionOptions));
-    for (const callback of callbacks) {
-      try { await callback(); }
-      catch (error) { this.logger.error({ capsuleId, errorName: error instanceof Error ? error.name : typeof error }, 'afterCommit hook failed'); }
-    }
-    return result;
+    return this.exclusive(capsuleId.toLowerCase(), async () => {
+      const callbacks: (() => void | Promise<void>)[] = [];
+      const result = await this.db.$transaction(async tx => {
+        const [row] = await tx.$queryRaw<LockedRow[]>`
+          SELECT id, owner_id, status::text AS status, scheduled_seal_at, sealed_at, unlocked_at
+          FROM capsules WHERE id = ${capsuleId}::uuid FOR UPDATE`;
+        return work(tx, {
+          capsule: row ? { id: row.id, ownerId: row.owner_id, status: row.status, scheduledSealAt: row.scheduled_seal_at,
+            sealedAt: row.sealed_at, unlockedAt: row.unlocked_at } : null,
+          afterCommit: callback => { callbacks.push(callback); },
+        });
+      }, transactionOptions);
+      // Keep delivery in commit order and exclude newly revoked sockets before the next mutation.
+      for (const callback of callbacks) {
+        try { await callback(); }
+        catch (error) { this.logger.error({ capsuleId, errorName: error instanceof Error ? error.name : typeof error }, 'afterCommit hook failed'); }
+      }
+      return result;
+    });
   }
 
   private async exclusive<T>(key: string, run: () => Promise<T>) {

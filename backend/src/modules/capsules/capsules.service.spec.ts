@@ -1,5 +1,6 @@
 import { CapsuleLockService, LockedCapsule } from '../../common/capsule-lock.service';
 import { PrismaService } from '../../common/prisma.service';
+import { RealtimeEventsService } from '../collaboration/realtime-events.service';
 import { CapsuleAuthzService } from './capsule-authz.service';
 import { ListCapsulesQuery } from './capsules.dto';
 import * as capsules from './capsules.service';
@@ -19,7 +20,7 @@ function fixture(capsule: LockedCapsule | null = locked) {
   const locks = { withCapsule: jest.fn(async (_id: string, work: (t: unknown, c: unknown) => Promise<unknown>) =>
     work(tx, { capsule, afterCommit: jest.fn() })) };
   const db = { capsule: model, $transaction: async (work: (client: typeof tx) => Promise<unknown>) => work(tx) };
-  const service = new capsules.CapsulesService(db as unknown as PrismaService, locks as unknown as CapsuleLockService, new CapsuleAuthzService());
+  const service = new capsules.CapsulesService(db as unknown as PrismaService, locks as unknown as CapsuleLockService, new CapsuleAuthzService(), new RealtimeEventsService());
   return { service, model, locks };
 }
 const query = (over: Partial<ListCapsulesQuery> = {}) => Object.assign(new ListCapsulesQuery(), over);

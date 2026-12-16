@@ -16,6 +16,7 @@ import { useAuth } from '@/lib/auth-context';
 import { capsuleErrorMessage, capsuleHref, statusLabels, type CapsuleDetail, type CapsuleResponse } from '@/lib/capsules';
 import type { OutgoingInvitation, People, Recipient } from '@/lib/sharing';
 import { useCapsuleRequest } from '@/lib/use-capsule-request';
+import { useCapsuleRealtime } from '@/lib/use-capsule-realtime';
 
 export default function CapsulePage() {
   const { capsuleId } = useParams<{ capsuleId: string }>();
@@ -32,10 +33,12 @@ function Capsule({ user, id }: { user: User; id: string }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sharingOpen, setSharingOpen] = useState(false);
+  const [textSaving, setTextSaving] = useState(false);
+  const [accessMessage, setAccessMessage] = useState('');
   const sharingTrigger = useRef<HTMLElement | null>(null);
   const loadedCapsule = updated ?? result?.data?.capsule;
-  const canSeeMembers = !!loadedCapsule && loadedCapsule.role !== 'RECIPIENT';
-  const owner = loadedCapsule?.role === 'OWNER';
+  const canSeeMembers = !accessMessage && !!loadedCapsule && loadedCapsule.role !== 'RECIPIENT';
+  const owner = !accessMessage && loadedCapsule?.role === 'OWNER';
   const people = useCapsuleRequest<People>(canSeeMembers ? path + '/members' : null);
   const recipients = useCapsuleRequest<{ recipients: Recipient[] }>(owner ? path + '/recipients' : null);
   const invitations = useCapsuleRequest<{ invitations: OutgoingInvitation[] }>(owner && sharingOpen ? path + '/invitations' : null);
@@ -61,19 +64,53 @@ function Capsule({ user, id }: { user: User; id: string }) {
     recipients.retry();
     invitations.retry();
   }
-  const canReadStory = capsule?.status === 'UNLOCKED' || (capsule?.status === 'DRAFT' && capsule.role !== 'RECIPIENT');
+  const canReadStory = !accessMessage && (capsule?.status === 'UNLOCKED' || (capsule?.status === 'DRAFT' && capsule.role !== 'RECIPIENT'));
   const { result: story, retry: retryStory } = useCapsuleRequest<StoryResponse>(canReadStory ? path + '/blocks' : null);
   const [storyChanges, setStoryChanges] = useState<StoryBlock[]>();
   const blocks = canReadStory ? storyChanges ?? story?.data?.blocks ?? [] : [];
+
+  function changeBlocks(change: (current: StoryBlock[]) => StoryBlock[]) {
+    setStoryChanges(current => change(current ?? story?.data?.blocks ?? []));
+  }
+
+  async function reconcile(signal: AbortSignal) {
+    const { capsule: next } = await apiFetch<CapsuleResponse>(path, { signal });
+    const nextStory = next.status === 'SEALED' ? null : await apiFetch<StoryResponse>(path + '/blocks', { signal });
+    if (signal.aborted) return;
+    setUpdated(next);
+    setStoryChanges(nextStory?.blocks ?? []);
+  }
+
+  const realtime = useCapsuleRealtime(capsule && !accessMessage ? id : null, {
+    onBlocks: changeBlocks,
+    onRename: (title, updatedAt) => setUpdated(current => current ? { ...current, title, updatedAt } : current),
+    onAccessLost: message => {
+      setAccessMessage(message);
+      setUpdated(undefined);
+      setStoryChanges(undefined);
+    },
+    onPresenceChange: () => {
+      if (canSeeMembers) people.retry();
+      if (owner && sharingOpen) invitations.retry();
+    },
+    reconcile,
+  });
+
+  const onlineUserIds = new Set(realtime.onlineUsers.map(member => member.userId));
 
   async function rename(title: string) {
     setBusy(true);
     try {
       const response = await apiFetch<CapsuleResponse>(path, { method: 'PATCH', body: JSON.stringify({ title }) });
-      setUpdated(response.capsule);
+      if (realtime.shouldApplyLocal()) setUpdated(response.capsule);
       setEditing(false);
     } finally { setBusy(false); }
   }
+
+  if (accessMessage) return <main className="editor-fallback">
+    <Link href="/workspace" className="back-link">Back to all capsules</Link>
+    <p role="alert">{accessMessage}</p>
+  </main>;
 
   if (!capsule) {
     const error = result?.error;
@@ -93,14 +130,15 @@ function Capsule({ user, id }: { user: User; id: string }) {
 
   return (
     <>
-      <CapsuleEditorShell capsule={capsule} user={user} editing={editing} busy={busy} blocks={blocks}
+      <CapsuleEditorShell capsule={capsule} editing={editing} busy={busy || textSaving} blocks={blocks}
+        onlineUsers={realtime.onlineUsers} connected={realtime.connected}
         sharingOpen={sharingOpen} onSharing={openSharing} onStory={() => setSharingOpen(false)}
         details={sharingOpen && canSeeMembers ? <SharingMembersDrawer path={path} capsule={capsule} user={user}
-          people={people.result?.data} invitations={invitations.result?.data?.invitations} recipients={recipients.result?.data?.recipients}
+          onlineUserIds={onlineUserIds} people={people.result?.data} invitations={invitations.result?.data?.invitations} recipients={recipients.result?.data?.recipients}
           loadError={people.result?.error ?? invitations.result?.error ?? recipients.result?.error}
           onClose={closeSharing} onChange={refreshSharing} onLeave={() => router.replace('/workspace')} />
-          : <CapsuleDetailsPanel capsule={capsule} userId={user.id} people={people.result?.data} recipients={recipients.result?.data?.recipients}
-            busy={busy} onSharing={openSharing} onDelete={() => setConfirming(true)} />}>
+          : <CapsuleDetailsPanel capsule={capsule} userId={user.id} onlineUserIds={onlineUserIds} people={people.result?.data} recipients={recipients.result?.data?.recipients}
+            busy={busy || textSaving} onSharing={openSharing} onDelete={() => setConfirming(true)} />}>
         <header className="story-heading">
           <h1>{capsule.title}</h1>
           {capsule.capabilities.canRename && !editing && <button className="outline" onClick={() => setEditing(true)}>Rename</button>}
@@ -119,7 +157,8 @@ function Capsule({ user, id }: { user: User; id: string }) {
           <p role="alert" className="error">{storyErrorMessage(story.error)}</p>
           <button className="outline" type="button" onClick={retryStory}>Try again</button>
         </section> : !story?.data ? <p className="empty" role="status">Loading story…</p>
-          : <StoryEditor capsulePath={path} editable={capsule.capabilities.canEditStory} blocks={blocks} onBlocks={setStoryChanges} />}
+          : <StoryEditor capsulePath={path} editable={capsule.capabilities.canEditStory} blocks={blocks} onBlocks={changeBlocks}
+            realtime={realtime} textSaving={textSaving} onTextSaving={setTextSaving} />}
       </CapsuleEditorShell>
       {confirming && <DeleteDraftDialog capsule={capsule} onClose={() => setConfirming(false)}
         onDeleted={() => { setConfirming(false); router.replace('/workspace'); }} />}

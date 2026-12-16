@@ -4,13 +4,17 @@ import { useId, useState, type DragEvent, type FormEvent } from 'react';
 import {
   blockLabels, blockNumber, mediaLabels, mediaSize, storyErrorMessage, validateStoryText, type StoryBlock,
 } from '@/lib/blocks';
+import type { CapsuleRealtime } from '@/lib/use-capsule-realtime';
+import { CollaborativeTextEditor } from './collaborative-text-editor';
 import { StoryAudio, StoryImage, StoryVideo } from './story-media';
 
 export type BlockField = 'textContent' | 'caption';
 
 export function StoryBlockCard({ block, total, editable, busy, menuOpen, field, onMenu, onMove, onEdit, onSave, onCancel,
-  onReplace, onDelete, onDragStart, onDragEnd, onDragOver, onDrop }: {
+  onReplace, onDelete, onDragStart, onDragEnd, onDragOver, onDrop, realtime, onTextSaving }: {
   block: StoryBlock;
+  realtime: CapsuleRealtime;
+  onTextSaving: (saving: boolean) => void;
   total: number;
   editable: boolean;
   busy: boolean;
@@ -90,17 +94,15 @@ export function StoryBlockCard({ block, total, editable, busy, menuOpen, field, 
       </div>}
       {media?.mediaType === 'AUDIO' && <StoryAudio key={media.id} asset={media}>{mediaInfo}</StoryAudio>}
       {media?.mediaType === 'VIDEO' && <StoryVideo key={media.id} asset={media}>{mediaInfo}</StoryVideo>}
-      {field && <BlockEditor key={field} label={field === 'textContent' ? 'Story text' : 'Caption'}
-        initial={block[field] ?? ''} limit={field === 'textContent' ? 50_000 : 500} busy={busy}
-        onSave={onSave} onCancel={onCancel} />}
+      {field === 'textContent' && <CollaborativeTextEditor blockId={block.id} initial={block.textContent ?? ''}
+        realtime={realtime} onSaving={onTextSaving} onDone={onCancel} />}
+      {field === 'caption' && <BlockEditor initial={block.caption ?? ''} busy={busy} onSave={onSave} onCancel={onCancel} />}
     </article>
   );
 }
 
-function BlockEditor({ label, initial, limit, busy, onSave, onCancel }: {
-  label: string;
+function BlockEditor({ initial, busy, onSave, onCancel }: {
   initial: string;
-  limit: number;
   busy: boolean;
   onSave: (value: string) => Promise<void>;
   onCancel: () => void;
@@ -110,8 +112,8 @@ function BlockEditor({ label, initial, limit, busy, onSave, onCancel }: {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const value = String(new FormData(event.currentTarget).get('value') ?? '');
-    if (!validateStoryText(value, limit)) {
-      setError('Enter at most ' + limit.toLocaleString('en') + ' valid characters.');
+    if (!validateStoryText(value, 500)) {
+      setError('Enter at most 500 valid characters.');
       return;
     }
     setError('');
@@ -121,7 +123,7 @@ function BlockEditor({ label, initial, limit, busy, onSave, onCancel }: {
 
   return (
     <form className="story-form story-inline-form" onSubmit={submit}>
-      <label>{label}<textarea autoFocus name="value" defaultValue={initial} rows={label === 'Caption' ? 2 : 4} disabled={busy} /></label>
+      <label>Caption<textarea autoFocus name="value" defaultValue={initial} rows={2} disabled={busy} /></label>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="capsule-actions">
         <button type="button" className="outline" onClick={onCancel} disabled={busy}>Cancel</button>

@@ -18,7 +18,7 @@ export async function resetDatabase(db: PrismaService) {
   await db.$transaction(async tx => {
     const [row] = await tx.$queryRaw<{ name: string }[]>`SELECT current_database() AS name`;
     if (row.name !== 'ruang_kelak_test') throw new Error('Refusing to reset non-test database');
-    await tx.$executeRaw`TRUNCATE TABLE "invitations", "capsule_recipients", "capsule_members", "memory_blocks", "media_assets", "capsules", "refresh_tokens", "users" RESTART IDENTITY CASCADE`;
+    await tx.$executeRaw`TRUNCATE TABLE "document_states", "invitations", "capsule_recipients", "capsule_members", "memory_blocks", "media_assets", "capsules", "refresh_tokens", "users" RESTART IDENTITY CASCADE`;
   });
 }
 

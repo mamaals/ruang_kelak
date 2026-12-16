@@ -21,6 +21,9 @@ import { MediaStorageService } from './modules/media/media-storage.service';
 import { MediaService } from './modules/media/media.service';
 import { DraftEditorUploadGuard, StagedUploadCleanup } from './modules/media/media-upload';
 import { CapsuleAuthzService } from './modules/capsules/capsule-authz.service';
+import { CollaborationGateway } from './modules/collaboration/collaboration.gateway';
+import { RealtimeEventsService } from './modules/collaboration/realtime-events.service';
+import { YjsDocumentService } from './modules/collaboration/yjs-document.service';
 import { CapsulesController } from './modules/capsules/capsules.controller';
 import { CapsulesService } from './modules/capsules/capsules.service';
 import { HealthController } from './modules/health/health.controller';
@@ -54,6 +57,7 @@ import { UsersService } from './modules/users/users.service';
   providers: [PrismaService, UsersService, HealthService, AuthService, LoginFailures, CsrfGuard, JwtAuthGuard,
     CapsuleLockService, CapsuleAuthzService, CapsulesService, BlocksService, SharingService,
     InvitationNotificationSeam, MembershipEventsService, SharingThrottleGuard,
+    RealtimeEventsService, YjsDocumentService, CollaborationGateway,
     MediaStorageService, MediaService, MediaCleanupService, DraftEditorUploadGuard, StagedUploadCleanup,
     { provide: CONFIG, useFactory: () => readConfig() },
     { provide: PasswordHasher, useFactory: createPasswordHasher },

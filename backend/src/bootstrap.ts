@@ -5,9 +5,11 @@ import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { CONFIG, Config } from './common/config/env';
 import { ApiError, HttpExceptionFilter } from './common/errors';
+import { AppSocketIoAdapter } from './modules/collaboration/socket-io.adapter';
 
 export function configure(app: INestApplication) {
   const config = app.get<Config>(CONFIG);
+  app.useWebSocketAdapter(new AppSocketIoAdapter(app, config));
   app.useLogger(app.get(Logger));
   app.setGlobalPrefix('api/v1');
   app.use(helmet({

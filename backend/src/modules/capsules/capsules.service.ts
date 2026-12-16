@@ -4,6 +4,7 @@ import { CapsuleLockService } from '../../common/capsule-lock.service';
 import { isCheckViolation, prismaErrorCode } from '../../common/db-errors';
 import { ApiError } from '../../common/errors';
 import { PrismaService, transactionOptions } from '../../common/prisma.service';
+import { RealtimeEventsService } from '../collaboration/realtime-events.service';
 import { orphanCapsuleAssets } from '../media/media.service';
 import { actionableInvitations } from '../sharing/sharing.queries';
 import { CapsuleAuthzService, CapsuleRole, recipientAccess } from './capsule-authz.service';
@@ -26,7 +27,7 @@ export const onDraftDeleted = orphanCapsuleAssets;
 @Injectable()
 export class CapsulesService {
   constructor(private readonly db: PrismaService, private readonly locks: CapsuleLockService,
-    private readonly authz: CapsuleAuthzService) {}
+    private readonly authz: CapsuleAuthzService, private readonly events: RealtimeEventsService) {}
 
   async create(userId: string, title: string) {
     const capsule = await this.guarded(() => this.db.capsule.create({ data: { ownerId: userId, title } })
@@ -94,7 +95,11 @@ export class CapsulesService {
   async rename(userId: string, capsuleId: string, title: string) {
     const capsule = await this.guarded(() => this.locks.withCapsule(capsuleId, async (tx, ctx) => {
       await this.authz.authorizeForUser(tx, ctx.capsule, userId, 'rename');
-      return tx.capsule.update({ where: { id: capsuleId }, data: { title }, include: { _count: activeMemberCount } });
+      const renamed = await tx.capsule.update({ where: { id: capsuleId }, data: { title }, include: { _count: activeMemberCount } });
+      ctx.afterCommit(() => this.events.emit('capsule:renamed', {
+        capsuleId: renamed.id, title: renamed.title, updatedAt: renamed.updatedAt, actorId: userId,
+      }));
+      return renamed;
     }));
     return this.detail(capsule, 'OWNER', 1 + capsule._count.members);
   }
@@ -103,7 +108,8 @@ export class CapsulesService {
     await this.locks.withCapsule(capsuleId, async (tx, ctx) => {
       await this.authz.authorizeForUser(tx, ctx.capsule, userId, 'delete');
       await onDraftDeleted(tx, capsuleId);
-      await tx.capsule.delete({ where: { id: capsuleId } });
+      const deleted = await tx.capsule.delete({ where: { id: capsuleId } });
+      ctx.afterCommit(() => this.events.emit('capsule:deleted', { capsuleId: deleted.id, actorId: userId }));
     });
   }
 

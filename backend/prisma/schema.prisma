@@ -136,10 +136,23 @@ model MemoryBlock {
   capsule    Capsule     @relation(fields: [capsuleId], references: [id], onDelete: Cascade)
   creator    User        @relation(fields: [creatorId], references: [id], onDelete: Restrict)
   mediaAsset MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
+  documentState DocumentState?
 
   // The migration enforces initially deferred uniqueness for position changes.
   @@index([capsuleId, position])
   @@map("memory_blocks")
+}
+
+model DocumentState {
+  id          String      @id @default(uuid()) @db.Uuid
+  blockId     String      @unique @map("block_id") @db.Uuid
+  yjsState    Bytes       @map("yjs_state")
+  stateVector Bytes?      @map("state_vector")
+  revision    Int         @default(0)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  block       MemoryBlock @relation(fields: [blockId], references: [id], onDelete: Cascade)
+
+  @@map("document_states")
 }
 
 enum MembershipStatus {

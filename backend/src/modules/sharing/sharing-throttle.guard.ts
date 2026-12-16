@@ -38,7 +38,7 @@ export class SharingThrottleGuard implements CanActivate, OnModuleDestroy {
   }
 
   private reject(ms: number): never {
-    throw new ApiError('RATE_LIMIT_EXCEEDED', 'Too many requests', 429, undefined, Math.ceil(ms / 1000));
+    throw new ApiError('RATE_LIMIT_EXCEEDED', 'Too many requests', 429, undefined, Math.max(1, Math.ceil(ms / 1000)));
   }
 
   private expire(now: number) {

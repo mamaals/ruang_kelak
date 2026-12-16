@@ -8,6 +8,7 @@ type Auth = {
   session: Session | null;
   login(email: string, password: string): Promise<void>;
   logout(): Promise<void>;
+  refreshSession(): Promise<Session>;
   apiFetch<T>(path: string, options?: RequestInit): Promise<T>;
   apiFetchBlob(path: string, options?: RequestInit): Promise<Blob>;
 };
@@ -72,7 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const apiFetch = useCallback(<T,>(path: string, options?: RequestInit) => authorized(request<T>, path, options), [authorized]);
   const apiFetchBlob = useCallback((path: string, options?: RequestInit) => authorized(requestBlob, path, options), [authorized]);
   return <Context.Provider value={{ session, status: !ready ? 'loading' : session ? 'authenticated' : 'unauthenticated',
-    login, logout, apiFetch, apiFetchBlob }}>{children}</Context.Provider>;
+    login, logout, refreshSession, apiFetch, apiFetchBlob }}>{children}</Context.Provider>;
 }
 
 export function useAuth() {

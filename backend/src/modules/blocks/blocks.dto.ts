@@ -2,14 +2,15 @@ import { BlockType } from '@prisma/client';
 import { IsEnum, IsInt, IsString, IsUUID, Matches, Min, ValidateIf } from 'class-validator';
 import { CodePointLength } from '../../common/code-point-length';
 
-const storyCharacters = /^(?:[^\0\p{Cf}]|[\u200c\u200d])*$/u;
+export const STORY_TEXT_LIMIT = 50_000;
+export const storyCharacters = /^(?:[^\0\p{Cf}]|[\u200c\u200d])*$/u;
 
 export class CreateBlockDto {
   @IsEnum(BlockType)
   type!: BlockType;
 
   @ValidateIf((_, value) => value !== undefined)
-  @IsString() @Matches(storyCharacters) @CodePointLength(0, 50_000)
+  @IsString() @Matches(storyCharacters) @CodePointLength(0, STORY_TEXT_LIMIT)
   textContent?: string;
 
   @ValidateIf((_, value) => value !== undefined)
@@ -23,7 +24,7 @@ export class CreateBlockDto {
 
 export class EditBlockDto {
   @ValidateIf((_, value) => value !== undefined)
-  @IsString() @Matches(storyCharacters) @CodePointLength(0, 50_000)
+  @IsString() @Matches(storyCharacters) @CodePointLength(0, STORY_TEXT_LIMIT)
   textContent?: string;
 
   @ValidateIf((_, value) => value !== undefined && value !== null)

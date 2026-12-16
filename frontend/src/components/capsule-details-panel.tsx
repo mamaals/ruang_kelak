@@ -2,9 +2,10 @@ import { formatCapsuleDate, openingLabel, type CapsuleDetail } from '@/lib/capsu
 import type { People, Recipient } from '@/lib/sharing';
 import { SharingPerson } from './sharing-members-drawer';
 
-export function CapsuleDetailsPanel({ capsule, userId, people, recipients, onSharing, onDelete, busy }: {
+export function CapsuleDetailsPanel({ capsule, userId, people, recipients, onSharing, onDelete, busy, onlineUserIds }: {
   capsule: CapsuleDetail;
   userId: string;
+  onlineUserIds: ReadonlySet<string>;
   people?: People;
   recipients?: Recipient[];
   onSharing: () => void;
@@ -33,9 +34,9 @@ export function CapsuleDetailsPanel({ capsule, userId, people, recipients, onSha
       {capsule.role !== 'RECIPIENT' && <section>
         <h3 className="eyebrow">People · {capsule.memberCount}</h3>
         {people && <ul className="sharing-list">
-          <li className="details-person"><SharingPerson name={people.owner.name} role="OWNER" current={userId === people.owner.id} /></li>
+          <li className="details-person"><SharingPerson name={people.owner.name} role="OWNER" current={userId === people.owner.id} online={onlineUserIds.has(people.owner.id)} /></li>
           {people.members.map(member => <li key={member.id} className="details-person">
-            <SharingPerson name={member.name} role={member.role} current={userId === member.userId} />
+            <SharingPerson name={member.name} role={member.role} current={userId === member.userId} online={onlineUserIds.has(member.userId)} />
           </li>)}
         </ul>}
         <button type="button" className="outline" aria-controls="sharing-members" aria-expanded={false} onClick={onSharing}>

@@ -15,4 +15,4 @@ Object.assign(process.env, {
   MEDIA_STORAGE_DIR: join(tmpdir(), 'ruang-kelak-media-test-' + randomUUID()),
 });
 // The dedicated throttling suite sets its own limits before importing AppModule.
-for (const key of Object.keys(process.env)) if (key.startsWith('THROTTLE_') || key.startsWith('LOGIN_FAIL_')) delete process.env[key];
+for (const key of Object.keys(process.env)) if (key.startsWith('THROTTLE_') || key.startsWith('LOGIN_FAIL_') || key === 'WS_RATE_LIMIT_PER_SEC') delete process.env[key];

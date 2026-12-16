@@ -9,18 +9,19 @@ import { CapsuleDialog } from './capsule-dialog';
 
 type SharingAction = { path: string; title: string; description: string; label: string; leave?: boolean };
 
-export function SharingPerson({ name, role, current }: { name: string; role: 'OWNER' | 'COLLABORATOR'; current: boolean }) {
+export function SharingPerson({ name, role, current, online }: { name: string; role: 'OWNER' | 'COLLABORATOR'; current: boolean; online: boolean }) {
   return <>
     <span className="avatar" aria-hidden="true">{monogram(name, 'U')}</span>
     <div className="min-w-0"><strong>{name}{current ? ' (you)' : ''}</strong><p>{roleLabels[role]}</p></div>
-    {current && <span className="capsule-badge" data-status="UNLOCKED" title="Your current session">Online</span>}
+    {online && <span className="capsule-badge" data-status="UNLOCKED">Online</span>}
   </>;
 }
 
-export function SharingMembersDrawer({ path, capsule, user, people, invitations, recipients, loadError, onClose, onChange, onLeave }: {
+export function SharingMembersDrawer({ path, capsule, user, people, invitations, recipients, loadError, onClose, onChange, onLeave, onlineUserIds }: {
   path: string;
   capsule: CapsuleDetail;
   user: User;
+  onlineUserIds: ReadonlySet<string>;
   people?: People;
   invitations?: OutgoingInvitation[];
   recipients?: Recipient[];
@@ -89,9 +90,9 @@ export function SharingMembersDrawer({ path, capsule, user, people, invitations,
       <h3 className="eyebrow">Active members · {capsule.memberCount}</h3>
       {!people && loadError === undefined && <p role="status">Loading members…</p>}
       {people && <ul className="sharing-list">
-        <li className="details-person"><SharingPerson name={people.owner.name} role="OWNER" current={user.id === people.owner.id} /></li>
+        <li className="details-person"><SharingPerson name={people.owner.name} role="OWNER" current={user.id === people.owner.id} online={onlineUserIds.has(people.owner.id)} /></li>
         {people.members.map(member => <li className="details-person" key={member.id}>
-          <SharingPerson name={member.name} role={member.role} current={user.id === member.userId} />
+          <SharingPerson name={member.name} role={member.role} current={user.id === member.userId} online={onlineUserIds.has(member.userId)} />
           {editable && <div className="sharing-person-actions">
             <button type="button" className="text-action" aria-label={'Actions for ' + member.name}
               aria-expanded={menu === member.id} onClick={() => setMenu(menu === member.id ? undefined : member.id)}>…</button>

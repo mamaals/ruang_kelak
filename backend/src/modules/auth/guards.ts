@@ -5,6 +5,16 @@ import { CONFIG, Config } from '../../common/config/env';
 import { ApiError } from '../../common/errors';
 
 export const jwtScope = { issuer: 'ruang-kelak-api', audience: 'ruang-kelak-web' };
+export function verifyAccessToken(jwt: JwtService, config: Config, token: string) {
+  try {
+    const claims = jwt.verify<{ type?: unknown; exp?: unknown; sub?: unknown }>(token,
+      { ...jwtScope, algorithms: ['HS256'], secret: config.accessSecret });
+    if (claims.type !== 'access' || typeof claims.exp !== 'number' || typeof claims.sub !== 'string' ||
+        !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(claims.sub)) throw new Error();
+    return { sub: claims.sub.toLowerCase(), exp: claims.exp };
+  } catch { throw new ApiError('UNAUTHORIZED', 'Authentication required', 401); }
+}
+
 export type AuthRequest = Request & { userId: string };
 
 @Injectable()
@@ -15,10 +25,7 @@ export class JwtAuthGuard implements CanActivate {
     const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1];
     if (!token) throw new UnauthorizedException();
     try {
-      const claims = this.jwt.verify(token, { ...jwtScope, algorithms: ['HS256'], secret: this.config.accessSecret });
-      if (claims.type !== 'access' || typeof claims.exp !== 'number' || typeof claims.sub !== 'string' ||
-          !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(claims.sub)) throw new Error();
-      req.userId = claims.sub;
+      req.userId = verifyAccessToken(this.jwt, this.config, token).sub;
       return true;
     } catch { throw new UnauthorizedException(); }
   }

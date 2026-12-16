@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import type { User } from '@/lib/api-client';
+import type { OnlineUser } from '@/lib/use-capsule-realtime';
 import { monogram, type CapsuleDetail } from '@/lib/capsules';
 import { BrandWordmark } from './brand-wordmark';
 import { CapsuleStatusBadge } from './capsule-status-badge';
@@ -12,9 +12,10 @@ const upcomingViews = [
   { label: 'Activity history', phase: 7 },
 ];
 
-export function CapsuleEditorShell({ capsule, user, editing, busy, children, details, blocks, sharingOpen, onSharing, onStory }: {
+export function CapsuleEditorShell({ capsule, editing, busy, children, details, blocks, sharingOpen, onSharing, onStory, onlineUsers, connected }: {
   capsule: CapsuleDetail;
-  user: User;
+  onlineUsers: OnlineUser[];
+  connected: boolean;
   editing: boolean;
   busy: boolean;
   children: ReactNode;
@@ -38,9 +39,16 @@ export function CapsuleEditorShell({ capsule, user, editing, busy, children, det
         </nav>
         <div className="editor-top-actions">
           <span role="status" className="editor-save-status">
-            {!canEdit ? 'Read-only' : busy ? 'Saving changes…' : editing ? 'Editing name' : '✓ All changes saved'}
+            {!canEdit ? 'Read-only' : busy ? 'Saving changes…' : editing ? 'Editing name' : connected ? '✓ All changes saved' : 'Connecting to live editing…'}
           </span>
-          <span className="avatar" aria-label={user.name}>{monogram(user.name, 'U')}</span>
+          <div className="editor-presence" aria-live="polite">
+            <div className="editor-presence-avatars" aria-hidden="true">
+              {onlineUsers.slice(0, 3).map(member =>
+                <span key={member.userId} className="avatar" title={member.name}>{monogram(member.name, 'U')}</span>
+              )}
+            </div>
+            <span>{onlineUsers.length} online</span>
+          </div>
           {capsule.capabilities.canManageSharing &&
             <button className="outline" type="button" aria-controls="sharing-members" aria-expanded={sharingOpen}
               onClick={onSharing}>Invite people</button>}

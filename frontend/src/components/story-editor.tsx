@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { useAuth } from '@/lib/auth-context';
 import { storyErrorMessage, type MediaType, type StoryBlock, type StoryResponse } from '@/lib/blocks';
 import { AddBlockBar } from './add-block-bar';
+import { upsertStoryBlock, type CapsuleRealtime } from '@/lib/use-capsule-realtime';
 import { DeleteBlockDialog } from './delete-block-dialog';
 import { MediaBlockModal } from './media-block-modal';
 import { StoryBlockCard, type BlockField } from './story-block-card';
@@ -11,11 +12,14 @@ import { StoryBlockCard, type BlockField } from './story-block-card';
 type BlockResponse = { block: StoryBlock };
 type MediaEdit = { type: MediaType; block?: StoryBlock };
 
-export function StoryEditor({ capsulePath, editable, blocks, onBlocks }: {
+export function StoryEditor({ capsulePath, editable, blocks, onBlocks, realtime, textSaving, onTextSaving }: {
   capsulePath: string;
   editable: boolean;
   blocks: StoryBlock[];
-  onBlocks: (blocks: StoryBlock[]) => void;
+  onBlocks: (change: (blocks: StoryBlock[]) => StoryBlock[]) => void;
+  realtime: CapsuleRealtime;
+  textSaving: boolean;
+  onTextSaving: (saving: boolean) => void;
 }) {
   const { apiFetch } = useAuth();
   const path = capsulePath + '/blocks';
@@ -43,7 +47,7 @@ export function StoryEditor({ capsulePath, editable, blocks, onBlocks }: {
     try {
       await mutate(async () => {
         const { block } = await apiFetch<BlockResponse>(path, { method: 'POST', body: JSON.stringify({ type: 'TEXT' }) });
-        onBlocks([...blocks, block]);
+        if (realtime.shouldApplyLocal()) onBlocks(current => upsertStoryBlock(current, block));
         setEdit({ id: block.id, field: 'textContent' });
       });
     } catch (err) { setError(storyErrorMessage(err)); }
@@ -56,17 +60,17 @@ export function StoryEditor({ capsulePath, editable, blocks, onBlocks }: {
         const result = await apiFetch<StoryResponse>(path + '/reorder', {
           method: 'POST', body: JSON.stringify({ blockId: id, targetPosition }),
         });
-        onBlocks(result.blocks);
+        if (realtime.shouldApplyLocal()) onBlocks(() => result.blocks);
       });
     } catch (err) { setError(storyErrorMessage(err)); }
   }
 
-  async function save(id: string, field: BlockField, value: string) {
+  async function saveCaption(id: string, caption: string) {
     await mutate(async () => {
       const { block } = await apiFetch<BlockResponse>(blockPath(id), {
-        method: 'PATCH', body: JSON.stringify({ [field]: value }),
+        method: 'PATCH', body: JSON.stringify({ caption }),
       });
-      onBlocks(blocks.map(item => item.id === id ? block : item));
+      if (realtime.shouldApplyLocal()) onBlocks(current => upsertStoryBlock(current, block));
       setEdit(undefined);
     });
   }
@@ -78,7 +82,7 @@ export function StoryEditor({ capsulePath, editable, blocks, onBlocks }: {
     const { block } = replacing
       ? await apiFetch<BlockResponse>(blockPath(replacing.id), { method: 'PATCH', body: JSON.stringify(body) })
       : await apiFetch<BlockResponse>(path, { method: 'POST', body: JSON.stringify({ ...body, type: media.type }) });
-    onBlocks(replacing ? blocks.map(item => item.id === replacing.id ? block : item) : [...blocks, block]);
+    if (realtime.shouldApplyLocal()) onBlocks(current => upsertStoryBlock(current, block));
     setMedia(undefined);
   }
 
@@ -88,7 +92,7 @@ export function StoryEditor({ capsulePath, editable, blocks, onBlocks }: {
     try {
       await mutate(async () => {
         const result = await apiFetch<StoryResponse>(blockPath(deleting.id), { method: 'DELETE' });
-        onBlocks(result.blocks);
+        if (realtime.shouldApplyLocal()) onBlocks(() => result.blocks);
         if (edit?.id === deleting.id) setEdit(undefined);
         setDeleting(undefined);
       });
@@ -100,10 +104,11 @@ export function StoryEditor({ capsulePath, editable, blocks, onBlocks }: {
       {error && <p className="error" role="alert">{error}</p>}
       {blocks.length > 0 ? <div className="story-block-list" aria-label="Memory blocks">
         {blocks.map(block => <StoryBlockCard key={block.id} block={block} total={blocks.length} editable={editable}
-          busy={busy} menuOpen={menu === block.id} field={editable && edit?.id === block.id ? edit.field : undefined}
+          realtime={realtime} onTextSaving={onTextSaving}
+          busy={busy || textSaving} menuOpen={menu === block.id} field={editable && edit?.id === block.id ? edit.field : undefined}
           onMenu={open => setMenu(open ? block.id : undefined)} onMove={position => { void move(block.id, position); }}
           onEdit={field => setEdit({ id: block.id, field })} onCancel={() => setEdit(undefined)}
-          onSave={value => edit ? save(block.id, edit.field, value) : Promise.resolve()}
+          onSave={value => saveCaption(block.id, value)}
           onReplace={() => { if (block.media) setMedia({ type: block.media.mediaType, block }); }}
           onDelete={() => { setDeleteError(''); setDeleting(block); }}
           onDragStart={event => {
@@ -113,13 +118,13 @@ export function StoryEditor({ capsulePath, editable, blocks, onBlocks }: {
           }}
           onDragEnd={() => { dragging.current = null; }}
           onDragOver={event => {
-            if (!editable || !dragging.current || dragging.current === block.id) return;
+            if (!editable || textSaving || !dragging.current || dragging.current === block.id) return;
             event.preventDefault();
             event.dataTransfer.dropEffect = 'move';
           }}
           onDrop={event => {
             const id = dragging.current;
-            if (!editable || !id) return;
+            if (!editable || textSaving || !id) return;
             event.preventDefault();
             dragging.current = null;
             void move(id, block.position);
@@ -131,7 +136,7 @@ export function StoryEditor({ capsulePath, editable, blocks, onBlocks }: {
           <small>Choose a memory block below to begin.</small>
         </>}
       </section>}
-      {editable && <AddBlockBar busy={busy} onText={addText} onMedia={type => setMedia({ type })} />}
+      {editable && <AddBlockBar busy={busy || textSaving} onText={addText} onMedia={type => setMedia({ type })} />}
       {editable && media && <MediaBlockModal capsulePath={capsulePath} type={media.type} replacing={Boolean(media.block)}
         initialCaption={media.block?.caption ?? ''} onClose={() => setMedia(undefined)} onAttach={attach} />}
       {editable && deleting && <DeleteBlockDialog block={deleting} busy={busy} error={deleteError}

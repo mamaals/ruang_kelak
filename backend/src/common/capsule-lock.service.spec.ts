@@ -74,6 +74,22 @@ describe('CapsuleLockService', () => {
     expect(failing.locks.activeKeys).toBe(0);
   });
 
+  it('delivers committed hooks in order before admitting another writer for the same UUID', async () => {
+    const { locks } = fixture();
+    const order: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const first = locks.withCapsule('c1', async (_tx, ctx) => {
+      ctx.afterCommit(async () => { order.push('hook:start'); await gate; order.push('hook:end'); });
+    });
+    const next = locks.withCapsule('C1', async () => { order.push('writer'); });
+    await tick();
+    expect(order).toEqual(['hook:start']);
+    release();
+    await Promise.all([first, next]);
+    expect(order).toEqual(['hook:start', 'hook:end', 'writer']);
+  });
+
   it('keeps running later hooks and later callers when one hook throws', async () => {
     const { locks } = fixture();
     const later = jest.fn();

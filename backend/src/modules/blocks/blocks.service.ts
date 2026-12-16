@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { BlockType, MediaType, Prisma } from '@prisma/client';
-import { CapsuleLockService } from '../../common/capsule-lock.service';
+import { CapsuleLockContext, CapsuleLockService } from '../../common/capsule-lock.service';
 import { ApiError } from '../../common/errors';
 import { PrismaService, transactionOptions } from '../../common/prisma.service';
 import { CapsuleAuthzService } from '../capsules/capsule-authz.service';
+import { RealtimeEventsService } from '../collaboration/realtime-events.service';
+import { YjsDocumentService } from '../collaboration/yjs-document.service';
 import { publicMedia } from '../media/media.service';
 import { CreateBlockDto, EditBlockDto, ReorderBlockDto } from './blocks.dto';
 
@@ -41,7 +43,8 @@ function ordered(tx: Prisma.TransactionClient, capsuleId: string) {
 @Injectable()
 export class BlocksService {
   constructor(private readonly db: PrismaService, private readonly locks: CapsuleLockService,
-    private readonly authz: CapsuleAuthzService) {}
+    private readonly authz: CapsuleAuthzService, private readonly docs: YjsDocumentService,
+    private readonly events: RealtimeEventsService) {}
 
   async list(capsuleId: string, userId: string) {
     return this.db.$transaction(async tx => {
@@ -52,7 +55,7 @@ export class BlocksService {
   }
 
   async create(capsuleId: string, userId: string, dto: CreateBlockDto) {
-    return this.edit(capsuleId, userId, dto.mediaAssetId, async tx => {
+    return this.edit(capsuleId, userId, dto.mediaAssetId, async (tx, ctx) => {
       validateFields(dto.type, dto);
       if (dto.type !== 'TEXT') {
         if (!dto.mediaAssetId) throw invalid('A media block requires an uploaded file');
@@ -60,20 +63,24 @@ export class BlocksService {
       }
 
       const position = await tx.memoryBlock.count({ where: { capsuleId } });
+      const initial = dto.type === 'TEXT' ? this.docs.createInitialState(dto.textContent) : undefined;
       const block = await tx.memoryBlock.create({
         data: {
           capsuleId, creatorId: userId, position, type: dto.type, mediaAssetId: dto.mediaAssetId,
-          textContent: dto.type === 'TEXT' ? dto.textContent ?? '' : undefined, caption: dto.caption?.trim(),
+          textContent: initial?.textContent, caption: dto.caption?.trim(),
+          documentState: initial ? { create: { yjsState: initial.yjsState, stateVector: initial.stateVector } } : undefined,
         },
         include: blockDetails,
       });
-      return { block: present(block) };
+      const result = { block: present(block) };
+      ctx.afterCommit(() => this.events.emit('block:created', { capsuleId: block.capsuleId, ...result, actorId: userId }));
+      return result;
     });
   }
 
   async update(capsuleId: string, userId: string, id: string, dto: EditBlockDto) {
-    return this.edit(capsuleId, userId, dto.mediaAssetId, async tx => {
-      const block = await tx.memoryBlock.findUnique({ where: { id, capsuleId } });
+    return this.edit(capsuleId, userId, dto.mediaAssetId, async (tx, ctx) => {
+      const block = await tx.memoryBlock.findUnique({ where: { id, capsuleId }, include: { documentState: true } });
       if (!block) throw missing();
       validateFields(block.type, dto);
       if (dto.textContent === undefined && dto.caption === undefined && dto.mediaAssetId === undefined)
@@ -84,20 +91,29 @@ export class BlocksService {
         if (block.mediaAssetId) await this.orphan(tx, block.mediaAssetId);
       }
 
-      const updated = await tx.memoryBlock.update({
-        where: { id: block.id },
-        data: {
-          textContent: dto.textContent, caption: dto.caption === null ? null : dto.caption?.trim(),
-          mediaAssetId: dto.mediaAssetId,
-        },
-        include: blockDetails,
+      const textUpdate = dto.textContent === undefined ? undefined : await this.docs.replaceTextInTx(tx, block, dto.textContent);
+      const updated = textUpdate
+        ? await tx.memoryBlock.findUniqueOrThrow({ where: { id: block.id }, include: blockDetails })
+        : await tx.memoryBlock.update({
+          where: { id: block.id },
+          data: { caption: dto.caption === null ? null : dto.caption?.trim(), mediaAssetId: dto.mediaAssetId },
+          include: blockDetails,
+        });
+      const result = { block: present(updated) };
+      const event = { capsuleId: block.capsuleId, actorId: userId };
+      ctx.afterCommit(async () => {
+        if (textUpdate) await this.events.emit('yjs:update', {
+          ...event, blockId: block.id, update: textUpdate.update, revision: textUpdate.revision,
+          textContent: updated.textContent, updatedAt: updated.updatedAt,
+        });
+        await this.events.emit('block:updated', { ...event, ...result });
       });
-      return { block: present(updated) };
+      return result;
     });
   }
 
   async reorder(capsuleId: string, userId: string, dto: ReorderBlockDto) {
-    return this.edit(capsuleId, userId, undefined, async tx => {
+    return this.edit(capsuleId, userId, undefined, async (tx, ctx) => {
       const rows = await ordered(tx, capsuleId);
       const index = rows.findIndex(row => row.id === dto.blockId.toLowerCase());
       if (index < 0) throw missing();
@@ -105,24 +121,28 @@ export class BlocksService {
       if (index === dto.targetPosition) return { blocks: rows.map(present) };
       const [row] = rows.splice(index, 1);
       rows.splice(dto.targetPosition, 0, row);
-      return { blocks: await this.persistPositions(tx, rows) };
+      const result = { blocks: await this.persistPositions(tx, rows) };
+      ctx.afterCommit(() => this.events.emit('blocks:reordered', { capsuleId: row.capsuleId, ...result, actorId: userId }));
+      return result;
     });
   }
 
   async remove(capsuleId: string, userId: string, id: string) {
-    return this.edit(capsuleId, userId, undefined, async tx => {
+    return this.edit(capsuleId, userId, undefined, async (tx, ctx) => {
       const rows = await ordered(tx, capsuleId);
       const index = rows.findIndex(row => row.id === id.toLowerCase());
       if (index < 0) throw missing();
       const [target] = rows.splice(index, 1);
       await tx.memoryBlock.delete({ where: { id } });
       if (target.mediaAssetId) await this.orphan(tx, target.mediaAssetId);
-      return { deletedBlockId: target.id, blocks: await this.persistPositions(tx, rows) };
+      const result = { deletedBlockId: target.id, blocks: await this.persistPositions(tx, rows) };
+      ctx.afterCommit(() => this.events.emit('block:deleted', { capsuleId: target.capsuleId, ...result, actorId: userId }));
+      return result;
     });
   }
 
   private async edit<T>(capsuleId: string, userId: string, pendingAssetId: string | undefined,
-    work: (tx: Prisma.TransactionClient) => Promise<T>) {
+    work: (tx: Prisma.TransactionClient, ctx: CapsuleLockContext) => Promise<T>) {
     const outcome = await this.locks.withCapsule(capsuleId, async (tx, context) => {
       try { await this.authz.authorizeForUser(tx, context.capsule, userId, 'editStory'); }
       catch (error) {
@@ -133,7 +153,7 @@ export class BlocksService {
         });
         return { error };
       }
-      return { data: await work(tx) };
+      return { data: await work(tx, context) };
     });
     if ('error' in outcome) throw outcome.error;
     return outcome.data;

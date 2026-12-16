@@ -37,6 +37,7 @@ export function readConfig(env = process.env) {
     invitationMs: positive(env, 'INVITATION_TTL_DAYS', 7) * 86400000,
     inviteDailyCapsuleLimit: positive(env, 'INVITE_DAILY_CAPSULE_LIMIT', 30),
     mediaStorageDir: resolve(mediaDir), mediaOrphanGraceHours: positive(env, 'MEDIA_ORPHAN_GRACE_HOURS', 24),
+    wsRateLimitPerSec: positive(env, 'WS_RATE_LIMIT_PER_SEC', env.NODE_ENV === 'test' ? 10000 : 60),
     accessSecret, pepper, origins, cookieName, port: positive(env, 'PORT', 4000),
     cookie: { path: '/api/v1/auth', httpOnly: true, sameSite, secure } as const,
     accessTtl: positive(env, 'JWT_ACCESS_TTL_SECONDS', 900),
