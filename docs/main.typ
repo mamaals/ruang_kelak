@@ -162,7 +162,7 @@ Diagram berikut menunjukkan use case berdasarkan peran pada sebuah kapsul. Peran
   caption: [Use case utama bagi tiga peran. Detail visibilitas dan batas status mengikuti matriks akses sebelumnya.],
 )
 
-Diagram use case secara lengkap dapat diakses pada 
+Diagram use case secara lengkap dapat diakses pada #link("https://mamaals.github.io/ruang_kelak/html-docs/")
 
 #pagebreak()
 = Model data
@@ -182,7 +182,19 @@ Database memakai PostgreSQL dengan Prisma Schema sebagai definisi model. Tujuh m
   caption: [CDM inti. Relasi ke user, media, anggota, penerima, undangan serta log dan notifikasi dirinci pada PDM dan ERD repository.],
 )
 
-== Physical data model (PDM), bagian 1
+== Physical data model (PDM) tables
+
+Schema dapat dicek pada: 
+#figure(
+  image("assets/pdm.png", width: 100%),
+  caption: [Conceptual Data Model Ruang Kelak],
+)
+
+#align(center)[
+  #link("https://datamodeler.redgate-platform.com/public-model-view/Cw5lOpsI1I1mB7nnw9DBo6T3HayHmbjUGstVFLb40YbsCAN49h7Qc1nEQA1A6oML?x=2054&y=2699&zoom=0.3357")[
+    (Ini Link PDM)
+  ]
+]
 
 #table(columns: (1.3fr, 3.1fr, 1.65fr),
   head([Tabel], [Kolom utama], [Relasi / constraint]),
