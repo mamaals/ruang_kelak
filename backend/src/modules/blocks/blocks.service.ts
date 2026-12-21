@@ -64,7 +64,9 @@ export class BlocksService {
       }
 
       const position = await tx.memoryBlock.count({ where: { capsuleId } });
+
       const initial = dto.type === 'TEXT' ? createInitialState(dto.textContent) : undefined;
+      
       const block = await tx.memoryBlock.create({
         data: {
           capsuleId, creatorId: userId, position, type: dto.type, mediaAssetId: dto.mediaAssetId,

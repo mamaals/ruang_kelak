@@ -34,6 +34,10 @@
 #v(7pt)
 #line(length: 100%, stroke: 0.75pt + rgb("#a2b0a4"))
 
+= Link Video Demo
+
+#link("https://youtu.be/RumS9Z91A90") 
+
 = Pendahuluan
 
 Ruang Kelak merupakan aplikasi kapsul waktu digital untuk menyimpan kenangan pribadi maupun bersama. Pengguna dapat menyusun cerita dalam bentuk blok teks, foto, audio, dan video. Pemilik kapsul dapat mengatur siapa yang berkontribusi, siapa yang menerima kapsul, kapan kapsul disegel, dan kondisi apa yang harus terpenuhi sebelum cerita dapat dibuka.

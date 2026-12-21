@@ -152,21 +152,25 @@ export class CapsuleLifecycleService {
 
       const { policy, electorate, hasBlock } = await this.sealFacts(tx, capsule);
       const check = prerequisites(hasBlock, policy, electorate.length, capsule.scheduledSealAt);
-      const reason = check.reason ?? (await introducesCycle(tx, capsule.id, dependencyIds(policy))
-        ? 'Remove the cycle in the opening dependencies before sealing.' : null);
+      const reason = check.reason ?? (await introducesCycle(tx, capsule.id, dependencyIds(policy)) ? 'Remove the cycle in the opening dependencies before sealing.' : null);
+
       if (reason) {
         if (actor.type === 'USER') throw new ApiError('SEAL_PREREQUISITES_UNMET', reason, 400);
         await tx.capsule.update({ where: { id: capsule.id }, data: { lastSealError: reason } });
         ctx.afterCommit(() => this.events.emit('capsule:settingsUpdated', { capsuleId: capsule.id, actorId: null }));
         return { transitioned: false, outcome: 'PREREQUISITES_UNMET' } as const;
       }
+
       const approvals = [...walkPolicy(policy!)].filter(node => node.type === 'APPROVAL').map(node => node.id);
       if (approvals.length) await tx.unlockCondition.updateMany({
         where: { id: { in: approvals } }, data: { electorateRule: 'SEAL_TIME_EDITORS', electorateSnapshot: electorate },
       });
+
       await tx.capsule.update({ where: { id: capsule.id }, data: { status: 'SEALED', sealedAt: now, lastSealError: null } });
+      
       await recordActivity(tx, { capsuleId: capsule.id, actorId: actor.type === 'USER' ? actor.userId : null,
         action: 'CAPSULE_SEALED', metadata: { statusFrom: 'DRAFT', statusTo: 'SEALED' } });
+        
       await this.seam.onSealed(tx, { capsuleId: capsule.id, actor, sealedAt: now });
       ctx.afterCommit(() => this.events.emit('capsule:sealed', {
         capsuleId: capsule.id, actorId: actor.type === 'USER' ? actor.userId : null, sealedAt: now,
