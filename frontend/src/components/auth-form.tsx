@@ -27,7 +27,7 @@ export function AuthForm({ register = false, registered = false }: { register?: 
     if (register) {
       if (!name) return setError('Please enter your full name.');
       if ([...password].length < 8 || [...password].length > 128 || !/\S/.test(password))
-        return setError('Use a password of 8–128 characters that is not only spaces.');
+        return setError('Use a password of 8-128 characters that is not only spaces.');
       if (password !== data.get('confirmPassword')) return setError('Password confirmation does not match.');
     }
     setBusy(true);

@@ -61,8 +61,10 @@ import { UsersService } from './modules/users/users.service';
         '*.password', '*.passwordHash', '*.confirmPassword', '*.accessToken', '*.refreshToken', '*.token', '*.tokenHash', '*.secret'], remove: true },
     } }),
   ],
+
   controllers: [AuthController, CapsulesController, LifecycleController, ActivityController, HealthController, UsersController, BlocksController, MediaController,
     SharingController, InvitationsController],
+    
   providers: [PrismaService, UsersService, HealthService, AuthService, LoginFailures, CsrfGuard, JwtAuthGuard,
     CapsuleLockService, CapsuleAuthzService, CapsulesService, BlocksService, SharingService,
     CapsuleLifecycleService, LifecycleSchedulerService, LifecycleEventsSeam,
@@ -75,4 +77,5 @@ import { UsersService } from './modules/users/users.service';
     { provide: PasswordHasher, useFactory: createPasswordHasher },
     { provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
+
 export class AppModule {}

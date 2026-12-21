@@ -39,26 +39,41 @@ function readMailConfig(env: NodeJS.ProcessEnv, defaultOrigin: string) {
 export function readConfig(env = process.env) {
   const accessSecret = secret(env, 'JWT_ACCESS_SECRET');
   const pepper = secret(env, 'REFRESH_TOKEN_PEPPER');
+
   if (accessSecret === pepper) throw new Error('Signing and refresh secrets must differ');
+
   const origins = (env.CORS_ALLOWED_ORIGINS ?? 'http://localhost:3000').split(',').map(s => s.trim());
+
   for (const origin of origins) {
     const url = new URL(origin);
     if (!['https:', 'http:'].includes(url.protocol) || url.origin !== origin) throw new Error('Invalid CORS origin');
   }
+
   const sameSite = env.COOKIE_SAME_SITE ?? 'lax';
+
   if (sameSite !== 'lax' && sameSite !== 'strict' && sameSite !== 'none') throw new Error('Invalid COOKIE_SAME_SITE');
+
   const secureValue = env.COOKIE_SECURE ?? 'false';
+
   if (!['true', 'false'].includes(secureValue)) throw new Error('Invalid COOKIE_SECURE');
+
   const secure = secureValue === 'true';
+
   if (!secure && (sameSite === 'none' || env.NODE_ENV === 'production')) throw new Error('Secure cookies required');
+
   const cookieName = env.COOKIE_NAME_REFRESH ?? 'rk_refresh';
+
   if (!/^[a-zA-Z0-9_-]+$/.test(cookieName)) throw new Error('Invalid cookie name');
+
   const notificationPollIntervalMs = positive(env, 'NOTIFICATION_POLL_INTERVAL_MS', env.NODE_ENV === 'test' ? 60000 : 10000);
   const notificationMaxAttempts = positive(env, 'NOTIFICATION_MAX_ATTEMPTS', 5);
+
   if (notificationPollIntervalMs > 2_147_483_647) throw new Error('Invalid NOTIFICATION_POLL_INTERVAL_MS');
   if (notificationMaxAttempts > 2_147_483_647) throw new Error('Invalid NOTIFICATION_MAX_ATTEMPTS');
+
   const mediaDir = env.MEDIA_STORAGE_DIR ?? '../storage/private';
   if (!mediaDir.trim() || mediaDir.includes('\0')) throw new Error('Invalid MEDIA_STORAGE_DIR');
+  
   return {
     mail: readMailConfig(env, origins[0]),
     notificationPollIntervalMs, notificationMaxAttempts,

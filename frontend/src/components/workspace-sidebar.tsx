@@ -43,9 +43,6 @@ export function WorkspaceSidebar({ user, view, counts, onView }: {
         </nav>
         <section className="account-actions" aria-label="Account">
           <h2 className="eyebrow">Account</h2>
-          <button type="button" className="sidebar-view" disabled title="Account settings arrive in Phase 3+">
-            <span>Settings</span><small>Phase 3+</small>
-          </button>
           <button className="sidebar-view" type="button" onClick={leave} disabled={leaving}>
             {leaving ? 'Signing out…' : 'Sign out'}
           </button>
